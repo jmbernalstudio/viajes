@@ -1023,14 +1023,16 @@ function openParking() {
   const t = cur(), h = t.home, c = h && parkingOf(h);
   if (!c) return;
   const p = c.main, day = ui.day || t.from, days = daysOf(t), pay = payDays(p, days), drive = (x) => `https://maps.apple.com/?daddr=${x.lat},${x.lon}&dirflg=d`;
+  // En transporte y con el origen puesto, para que Mapas enseñe la línea, las paradas y lo que se anda.
+  const ride = (a, b, txt) => `<a class="btn plain wide" href="https://maps.apple.com/?saddr=${a.lat},${a.lon}&daddr=${b.lat},${b.lon}&dirflg=r" target="_blank" rel="noopener">${icon('nav')}${txt}</a>`;
   openSheet(`<div class="sheet-head"><button class="round soft" data-act="home" aria-label="Volver a tu casa">${icon('back')}</button><h2>Dónde aparcar</h2><button class="round soft" data-act="close" aria-label="Cerrar">${icon('close')}</button></div>
     <div class="edit-form"><div class="edit-body park">
       <p class="home-at"><strong>${esc(p.name)}</strong><span>${esc(p.desc)}</span></p>
       <div class="fare-day"><span>${fmtRange(t.from, t.to)}</span><strong>${pay.length ? euro(pay.length * p.max) : 'Gratis'}</strong>
         <p>${pay.length ? `Como mucho ${euro(p.max)} al día. Pagas ${pay.length === 1 ? 'un día' : `${pay.length} días`}: ${pay.map((d) => fmtLong(d).split(',')[0] + ' ' + +d.slice(8)).join(', ').replace(/, ([^,]*)$/, ' y $1')}. ` : ''}${p.hours}</p></div>
       <section><h3>1. Lleva el coche</h3><p class="way">${icon('car')}<span>${fmtDist(dist(h, p) * 1.3)} en coche desde la casa. Deja antes las maletas.</span></p></section>
-      <section><h3>2. Vuelve a la casa</h3>${wayLine(p, h, '', 'p', 'way', day)}</section>
-      <section><h3>3. El último día, ve a por el coche</h3>${wayLine(h, p, '', 'p', 'way', t.to)}</section>
+      <section><h3>2. Vuelve a la casa</h3>${wayLine(p, h, '', 'p', 'way', day)}${ride(p, h, 'Volver a la casa')}</section>
+      <section><h3>3. El último día, ve a por el coche</h3>${wayLine(h, p, '', 'p', 'way', t.to)}${ride(h, p, 'Ir a por el coche')}</section>
       <section><h3>Si está lleno</h3><p>${esc(c.spare.desc)}</p><a class="btn plain wide" href="${drive(c.spare)}" target="_blank" rel="noopener">${icon('nav')}Ir a Universidade</a></section>
       <p class="hint">No dejes nada a la vista dentro del coche. Precios comprobados en ${c.checked}. <a href="${c.url}" target="_blank" rel="noopener">Ver la web oficial</a></p>
     </div>
