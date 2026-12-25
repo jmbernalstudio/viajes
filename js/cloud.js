@@ -71,7 +71,7 @@ const strip = (t) => cleanTrip(t, true);
 
 function mergeObj(b, l, r) {
   const out = {};
-  for (const k of new Set([...Object.keys(l), ...Object.keys(r)])) out[k] = b && eq(l[k], b[k]) ? r[k] : l[k];
+  for (const k of new Set([...Object.keys(l), ...Object.keys(r)])) out[k] = b && eq(l[k] ?? null, b[k] ?? null) ? r[k] : l[k];
   return out;
 }
 function mergeList(b, l, r) {

@@ -89,12 +89,13 @@ document.addEventListener('error', (e) => {
   }
 }, true);
 
+// Con la casa puesta, las distancias salen siempre de ella; si no, de donde estés.
 const distText = (p) => {
-  const me = geo.pos();
+  const home = cur()?.home, me = home || geo.pos();
   if (!hasPos(p)) return { d: '', w: 'Sin ubicación' };
   if (!me) return { d: '', w: '' };
   const m = dist(me, p);
-  return { d: fmtDist(m), w: fmtWalk(m) };
+  return { d: fmtDist(m), w: fmtWalk(m), home: !!home };
 };
 // Las distancias se refrescan solas sin volver a pintar la pantalla.
 function paintDistances() {
@@ -103,10 +104,10 @@ function paintDistances() {
   document.querySelectorAll('[data-dist]').forEach((el) => {
     const s = place(t, el.dataset.dist);
     if (!s) return;
-    const { d, w } = distText(s);
+    const { d, w, home } = distText(s);
     el.innerHTML = el.dataset.fmt === 'big'
-      ? (d ? `<b>${d}</b><span>${w || 'en línea recta'}</span>` : `<span>${w}</span>`)
-      : esc([d && `a ${d}`, w].filter(Boolean).join(', ') || cap(s.desc));
+      ? (d ? `<b>${d}</b><span>${home ? `desde casa${w ? ', ' + w : ''}` : w || 'en línea recta'}</span>` : `<span>${w}</span>`)
+      : esc([d && `a ${d}${home ? ' de casa' : ''}`, w].filter(Boolean).join(', ') || cap(s.desc));
   });
 }
 
@@ -260,7 +261,8 @@ function renderTrip() {
   app.innerHTML = `<div class="screen">
     <header class="top">${t.photo ? `<img src="${esc(t.photo)}" alt="">` : ''}
       <div class="top-row"><a class="round" href="#/" aria-label="Volver a mis viajes">${icon('back')}</a>
-        <span class="gap"></span><button class="round" data-act="share" data-id="${t.id}" aria-label="Compartir y ver quiénes vais">${icon('download')}${asking(t).length ? `<i>${asking(t).length}</i>` : ''}</button>
+        <span class="gap"></span><button class="round" data-act="home" aria-label="${t.home ? `Tu casa: ${esc(t.home.name)}` : 'Añadir la casa donde te quedas'}">${icon('house')}${t.home ? '' : `<i>${icon('plus')}</i>`}</button>
+        <button class="round" data-act="share" data-id="${t.id}" aria-label="Compartir y ver quiénes vais">${icon('download')}${asking(t).length ? `<i>${asking(t).length}</i>` : ''}</button>
         <button class="round" data-act="trip-menu" aria-label="Opciones del viaje">${icon('more')}</button></div>
       <div class="top-title${goers(t).length > 1 ? ' crowd' : ''}"><h1>${esc(t.name)}</h1><div><p>${fmtRange(t.from, t.to)}</p>
         ${goers(t).length > 1 ? `<button class="who" data-act="share" data-id="${t.id}" aria-label="Vais ${esc(names(goers(t)))}">${goers(t).slice(0, 4).map(face).join('')}<span>${esc(names(goers(t)))}</span></button>` : ''}</div></div>
@@ -302,7 +304,13 @@ function dayHead(t) {
     <button class="town" data-act="town">${icon(c === t ? 'pin' : 'car')}<span>${c === t ? esc(t.name) : `Excursión a ${esc(c.name)}`}</span><u>Cambiar</u></button>${sun}${wx}</div>`;
 }
 
+const homeLeg = (t, s, label) => {
+  if (!t.home || !hasPos(s)) return '';
+  const m = dist(t.home, s);
+  return `<p class="leg">${icon('house')}${label}: ${[fmtDist(m), fmtWalk(m)].filter(Boolean).join(', ')}</p>`;
+};
 function geoRow() {
+  if (cur().home) return '';
   const s = geo.geoStatus();
   if (s === 'on') return '';
   if (s === 'wait') return `<p class="geo">${icon('nav')}Buscando tu ubicación…</p>`;
@@ -342,7 +350,8 @@ function renderList(t) {
             <span class="txt"><strong>${time}${esc(s.name)}</strong><span data-dist="${s.id}"></span></span></button>
           ${check}</article>`;
     const cut = nx && ui.day !== null && partOf(s) !== partOf(nx);
-    return `<li>${inner}${cut ? '' : leg !== null ? `<p class="leg">${icon(fmtWalk(leg) ? 'walk' : 'route')}${[fmtDist(leg), fmtWalk(leg)].filter(Boolean).join(', ')}</p>` : ''}</li>`;
+    const out = ui.day !== null && !i ? homeLeg(t, s, 'Desde casa') : '', back = ui.day !== null && !nx ? homeLeg(t, s, 'Vuelta a casa') : '';
+    return `<li>${out}${inner}${back}${cut ? '' : leg !== null ? `<p class="leg">${icon(fmtWalk(leg) ? 'walk' : 'route')}${[fmtDist(leg), fmtWalk(leg)].filter(Boolean).join(', ')}</p>` : ''}</li>`;
   };
   const block = (p) => {
     const l = list.filter((s) => partOf(s) === p), name = p === 'm' ? 'Mañana' : 'Tarde';
@@ -360,7 +369,7 @@ function renderList(t) {
   </div>`;
   paintDistances();
 }
-const dirs = (s) => `https://maps.apple.com/?daddr=${s.lat},${s.lon}${geo.pos() && dist(geo.pos(), s) < 3000 ? '&dirflg=w' : ''}`;
+const dirs = (s) => `https://maps.apple.com/?daddr=${s.lat},${s.lon}${(geo.pos() || cur()?.home) && dist(geo.pos() || cur().home, s) < 3000 ? '&dirflg=w' : ''}`;
 
 /* Reordenar arrastrando */
 function renderSorting(t, list, body) {
@@ -451,14 +460,17 @@ function spreadPins(pins) {
   }
 }
 function renderMap(t) {
-  $('.body').innerHTML = '<div id="map"></div><p class="map-note" hidden></p>';
+  $('.body').innerHTML = '<div id="map"></div><p class="map-note" hidden></p><button class="round map-me" data-act="geo" aria-label="Ver dónde estoy">' + icon('nav') + '</button>';
   const list = stopsOf(t, ui.day), pts = list.filter(hasPos);
   upright.fixMap();
   map = L.map('map', { zoomControl: false }).setView([cityOf(t).lat, cityOf(t).lon], 13);
   L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>' }).addTo(map);
   map.attributionControl.setPrefix(false);
   const ll = pts.map((s) => [s.lat, s.lon]);
-  if (ui.day !== null && ll.length > 1) L.polyline(ll, { color: '#1740D6', weight: 4, opacity: .75, dashArray: '1 9', lineCap: 'round' }).addTo(map);
+  // La casa entra en el mapa y en el recorrido, salvo que ese día estés de excursión lejos.
+  const home = t.home && dist(t.home, cityOf(t)) < 30000 ? [t.home.lat, t.home.lon] : null, way = home && ll.length ? [home, ...ll, home] : ll;
+  if (home) L.marker(home, { title: t.home.name, alt: 'Tu casa', zIndexOffset: 4000, icon: L.divIcon({ className: 'mk-home', html: icon('house'), iconSize: [40, 40] }) }).addTo(map).on('click', () => openHome());
+  if (ui.day !== null && way.length > 1) L.polyline(way, { color: '#1740D6', weight: 4, opacity: .75, dashArray: '1 9', lineCap: 'round' }).addTo(map);
   const pins = [];
   list.forEach((s, i) => {
     if (!hasPos(s)) return;
@@ -470,13 +482,14 @@ function renderMap(t) {
   });
   const spread = () => spreadPins(pins);
   map.on('zoomend', spread);
-  if (ll.length) map.fitBounds(ll, { paddingTopLeft: [48, 88], paddingBottomRight: [48, 40], maxZoom: 16, animate: false });
+  if (way.length) map.fitBounds(way, { paddingTopLeft: [48, 88], paddingBottomRight: [48, 40], maxZoom: 16, animate: false });
   spread();
   if (!pts.length) { const n = $('.map-note'); n.hidden = false; n.textContent = 'Los sitios que añadas aparecerán aquí.'; }
   paintMe();
 }
 function paintMe() {
-  const p = geo.pos();
+  const p = geo.pos(), b = $('.map-me');
+  if (b) b.hidden = !!p;
   if (!map || !p) return;
   if (meDot) meDot.setLatLng([p.lat, p.lon]);
   else meDot = L.marker([p.lat, p.lon], { interactive: false, zIndexOffset: 5000, icon: L.divIcon({ className: 'me', iconSize: [20, 20] }) }).addTo(map);
@@ -899,6 +912,54 @@ function openTripForm(t) {
 }
 
 /* ---------- Ciudad del día ---------- */
+// La casa o el hotel del viaje: punto de salida de todas las distancias.
+function openHome(change) {
+  const t = cur(), h = t.home;
+  const head = (x) => `<div class="sheet-head"><h2>${x}</h2><button class="round soft" data-act="close" aria-label="Cerrar">${icon('close')}</button></div>`;
+  const put = (v, msg) => { t.home = v; save(); closeSheet(); toast(msg); };
+  if (h && !change) {
+    openSheet(`${head('Tu casa en el viaje')}<div class="confirm"><p class="home-at"><strong>${esc(h.name)}</strong>${h.desc ? `<span>${esc(h.desc)}</span>` : ''}</p>
+      <a class="btn blue wide" href="${dirs(h)}" target="_blank" rel="noopener">${icon('nav')}Cómo llegar</a>
+      <button class="btn plain wide" data-h="change">Cambiar de sitio</button><button class="btn plain wide danger" data-h="off">Quitar</button></div>`);
+    $('[data-h=change]', sheet).onclick = () => openHome(true);
+    $('[data-h=off]', sheet).onclick = () => { t.home = null; save(); closeSheet(); toast('Casa quitada.', { label: 'Deshacer', run: () => { t.home = h; save(); route(); } }); };
+    return;
+  }
+  openSheet(`${head('¿Dónde te quedas?')}
+    <form class="edit-form" novalidate><div class="edit-body"><p class="muted">Las distancias saldrán siempre desde aquí.</p>
+      <label class="field"><span>Dirección o nombre del alojamiento</span><input autocomplete="off" autocorrect="off" enterkeyhint="search" placeholder="Rua Augusta 100"></label>
+      <button type="button" class="btn plain" data-h="here">${icon('nav')}Estoy en la casa ahora</button>
+      <div class="cities"></div></div>
+      <div class="edit-foot"><button class="btn blue wide">Buscar</button></div></form>`, true);
+  const form = $('.edit-form', sheet), inp = $('input', form), box = $('.cities', form), ok = $('.edit-foot .btn', form);
+  let found = [];
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    const q = inp.value.trim();
+    if (q.length < 3) { inp.focus(); return; }
+    inp.blur();
+    const at = q.match(/(-?\d{1,2}\.\d{3,})\s*,\s*(-?\d{1,3}\.\d{3,})/); // coordenadas o un enlace largo de mapas
+    if (at) return put({ name: 'Tu casa', desc: '', lat: +at[1], lon: +at[2] }, 'Casa guardada.');
+    ok.disabled = true; box.innerHTML = '<p class="muted">Buscando…</p>';
+    try {
+      found = await api.searchMap(q, cityOf(t));
+      box.innerHTML = found.length ? found.map((p, i) => `<button type="button" data-i="${i}">${icon('house')}<span><strong>${esc(p.name)}</strong> ${esc(p.desc)}</span></button>`).join('')
+        : `<p class="muted">No encuentro esa dirección cerca de ${esc(cityOf(t).name)}. Prueba solo con la calle y el número, sin piso ni puerta.</p>`;
+    } catch { box.innerHTML = '<p class="muted">No se ha podido buscar. Comprueba la conexión.</p>'; }
+    ok.disabled = false;
+  };
+  box.onclick = (e) => {
+    const b = e.target.closest('button'), p = b && found[b.dataset.i];
+    if (p) put({ name: p.name, desc: p.desc, lat: p.lat, lon: p.lon }, 'Casa guardada.');
+  };
+  $('[data-h=here]', form).onclick = (e) => {
+    const b = e.currentTarget;
+    b.disabled = true;
+    const no = () => { b.disabled = false; toast('No se ha podido leer tu ubicación.'); };
+    if (!navigator.geolocation) return no();
+    navigator.geolocation.getCurrentPosition((p) => { if (b.isConnected) put({ name: 'Tu casa', desc: '', lat: p.coords.latitude, lon: p.coords.longitude }, 'Casa guardada.'); }, no, { enableHighAccuracy: true, timeout: 15000 });
+  };
+}
 function openTown(back) {
   const t = cur(), day = ui.day, now = cityOf(t);
   const opts = [t, ...(t.cities || [])];
@@ -1065,14 +1126,15 @@ const acts = {
   view: (b) => { ui.view = b.dataset.view; ui.sorting = false; renderTrip(); },
   add: openAdd,
   open: (b) => openStop(b.dataset.id),
+  home: () => openHome(),
   geo: () => { state.geo = true; save(); geo.retry(); },
   sort: () => { hideToast(); ui.sorting = true; renderTrip(); },
   'sort-end': () => { ui.sorting = false; renderTrip(); },
   nearest: () => {
     const t = cur(), list = stopsOf(t, ui.day), before = list.map((s) => s.id);
     const done = list.filter((s) => s.done), todo = list.filter((s) => !s.done), me = geo.pos();
-    // Si ya estás en la ciudad se empieza por lo que tienes más cerca; si no, se respeta el primero de la lista.
-    const start = ui.day === today() && me && dist(me, t) < 40000 ? me : null;
+    // Se empieza por lo más cercano al último visitado, a la casa o a donde estés; si no hay nada de eso, se respeta el primero.
+    const start = done.filter(hasPos).at(-1) || t.home || (ui.day === today() && me && dist(me, t) < 40000 ? me : null);
     const day = ui.day;
     const am = nearestOrder(todo.filter((s) => partOf(s) === 'm'), start), pm = todo.filter((s) => partOf(s) === 't');
     const from = am.filter(hasPos).at(-1) || start || done.filter(hasPos).at(-1);

@@ -455,3 +455,16 @@ time .i, .wx .i, .leg .i, .me-photo > i .i { width: 16px; height: 16px; }
 .who .face + .face { margin-left: -8px; box-shadow: 0 0 0 2px #1B2450; }
 .who span { margin-left: 8px; white-space: nowrap; }
 .who span[hidden] { display: none; }
+
+/* La casa del viaje */
+.round > i .i { width: 16px; height: 16px; margin: 4px auto; }
+.stops .leg:first-child { margin-top: 0; }
+.home-at strong { display: block; color: var(--ink); }
+.home-at span { display: block; }
+.mk-home { display: grid !important; place-items: center; border-radius: 50%; border: 3px solid #fff; background: #14203D; color: #fff; box-shadow: 0 2px 8px rgb(8 16 52 / .35); }
+.mk-home .i { width: 16px; height: 16px; }
+.map-me { position: absolute; right: 16px; bottom: 32px; z-index: 500; background: var(--paper); color: var(--link); box-shadow: 0 2px 8px rgb(8 16 52 / .3); }
+.map-me[hidden] { display: none; }
+.cities button span { flex: 1; min-width: 0; }
+.round > i { display: grid; place-items: center; }
+.round > i .i { margin: 0; }

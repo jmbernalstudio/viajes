@@ -97,6 +97,7 @@ export function cleanTrip(t, keep) {
   return {
     id: ident(t.id, 6), name: str(t.name, 80) || 'Viaje', country: str(t.country, 80), lat: t.lat, lon: t.lon,
     from: t.from, to: t.to, photo: img(t.photo), tz: zone(t.tz), ...parseCities(t),
+    home: num(t.home?.lat) !== null && num(t.home?.lon) !== null ? { name: str(t.home.name, 120) || 'Tu casa', desc: str(t.home.desc, 200), lat: t.home.lat, lon: t.home.lon } : null,
     stops: (Array.isArray(t.stops) ? t.stops : []).map((s) => ({
       id: ident(keep ? s.id : null), name: str(s.name, 120) || 'Sitio', desc: str(s.desc, 300), about: str(s.about, 3000),
       lat: num(s.lat), lon: num(s.lon), photo: img(s.photo), kind: str(s.kind, 10),
