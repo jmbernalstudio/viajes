@@ -88,7 +88,7 @@ function paintDistances() {
     const { d, w } = distText(s);
     el.innerHTML = el.dataset.fmt === 'big'
       ? (d ? `<b>${d}</b><span>${w || 'en línea recta'}</span>` : `<span>${w}</span>`)
-      : esc([d && `a ${d}`, w].filter(Boolean).join(', ') || s.desc);
+      : esc([d && `a ${d}`, w].filter(Boolean).join(', ') || cap(s.desc));
   });
 }
 
@@ -314,6 +314,7 @@ function openStop(id) {
     <p class="far" data-dist="${s.id}" data-fmt="big"></p>
     <div class="row">${hasPos(s) ? `<a class="btn blue" href="${dirs(s)}" target="_blank" rel="noopener">${icon('nav')}Cómo llegar</a>` : ''}
       <button class="btn ${s.done ? 'yellow' : 'plain'}" data-act="toggle-sheet" data-id="${s.id}" aria-pressed="${s.done}">${icon('check')}${s.done ? 'Visitado' : 'Marcar visitado'}</button></div>
+    ${hasPos(s) ? '' : `<button class="btn plain wide" data-act="here" data-id="${s.id}">${icon('pin')}Estoy aquí: guardar esta ubicación</button>`}
     <p class="about">${esc(s.about || s.desc)}</p>
     <p class="links"><a href="${esc(g)}" target="_blank" rel="noopener">Horarios y entradas en Google Maps</a>
       ${s.wiki ? `<a href="https://${s.wiki.lang}.wikipedia.org/wiki/${encodeURIComponent(s.wiki.title)}" target="_blank" rel="noopener">Leer más en Wikipedia</a>` : ''}</p>
@@ -385,7 +386,7 @@ async function showIdeas(t) {
 const row = (t, p, i) => `<button class="res" data-act="pick" data-i="${i}" aria-pressed="${!!inTrip(t, p)}"><span class="ph">${photo(p.photo, p.kind, true)}</span>
   <span class="txt"><strong>${esc(p.name)}</strong><span>${esc(cap(p.desc))}</span></span><span class="plus">${icon('plus')}${icon('check')}</span></button>`;
 const extra = (q, mapBtn) => `${mapBtn ? `<button class="res alt" data-act="map-search"><span class="ph"><span class="nophoto">${icon('food')}</span></span><span class="txt"><strong>Buscar «${esc(q)}» en el mapa</strong><span>Restaurantes, hoteles, tiendas y calles</span></span></button>` : ''}
-  <button class="res alt" data-act="manual"><span class="ph"><span class="nophoto">${icon('plus')}</span></span><span class="txt"><strong>Añadir «${esc(q)}» a mano</strong><span>Sin foto ni distancia</span></span></button>`;
+  <button class="res alt" data-act="manual"><span class="ph"><span class="nophoto">${icon('plus')}</span></span><span class="txt"><strong>Añadir «${esc(q)}» a mano</strong><span>Podrás ponerle foto y ubicación después</span></span></button>`;
 
 async function runSearch(q, t) {
   searchCtl = new AbortController();
@@ -406,8 +407,9 @@ async function runMap(q, t) {
   // Primero lo que se llama como lo que se ha escrito, venga de donde venga.
   const words = norm(q).split(/\s+/), hit = (p) => words.filter((x) => norm(p.name).includes(x)).length;
   results = [...wl, ...ml].sort((a, b) => hit(b) - hit(a));
-  const fail = w.status === 'rejected' && m.status === 'rejected';
-  found().innerHTML = (results.length ? results.map((p, i) => row(t, p, i)).join('') : `<p class="muted">${fail ? 'No se ha podido buscar. Comprueba la conexión.' : `Nada con ese nombre cerca de ${esc(t.name)}.`}</p>`) + extra(q, false);
+  const down = m.status === 'rejected';
+  found().innerHTML = (results.length ? results.map((p, i) => row(t, p, i)).join('') : `<p class="muted">${down ? '' : `Nada con ese nombre cerca de ${esc(t.name)}.`}</p>`)
+    + (down ? '<p class="muted">El buscador de restaurantes y calles no responde ahora. Prueba otra vez en un momento o añádelo a mano.</p>' : '') + extra(q, down);
 }
 const newStop = (p, day) => ({ id: uid(), name: p.name, desc: p.desc || '', about: '', lat: p.lat ?? null, lon: p.lon ?? null, photo: p.photo || null, wiki: p.wiki || null, kind: p.kind || 'pin', day, done: false, time: '', note: '' });
 const whereTxt = (d) => (d ? `al ${fmtShort(d).replace(',', '')}` : 'sin día');
@@ -442,7 +444,7 @@ function wireCalendar(form, change) {
 }
 
 function openTripForm(t) {
-  let city = t ? { name: t.name, country: t.country, lat: t.lat, lon: t.lon } : null, timer, ctl;
+  let first = null, city = t ? { name: t.name, country: t.country, lat: t.lat, lon: t.lon } : null, timer, ctl;
   openSheet(`<div class="sheet-head"><h2>${t ? 'Editar viaje' : 'Nuevo viaje'}</h2><button class="round soft" data-act="close" aria-label="Cerrar">${icon('close')}</button></div>
     <form class="sheet-body trip-form" novalidate>
       <label class="field"><span>${t ? 'Nombre' : 'Ciudad'}</span><input name="q" autocomplete="off" autocorrect="off" enterkeyhint="done" placeholder="Lisboa" value="${esc(t?.name)}"></label>
@@ -452,11 +454,11 @@ function openTripForm(t) {
     </form>`, true);
   const form = $('.trip-form', sheet), q = form.q, box = $('.cities', form), ok = $('.btn.wide', form);
   form.cal = { from: t?.from || null, to: t?.to || null, month: (t?.from || today()).slice(0, 7) };
-  const change = () => { ok.disabled = !(city && form.cal.from && form.cal.to && q.value.trim()); };
+  const change = () => { ok.disabled = !((city || first) && form.cal.from && form.cal.to && q.value.trim()); };
   wireCalendar(form, change); change();
   if (!t) {
     q.oninput = () => {
-      city = null; change(); clearTimeout(timer); ctl?.abort();
+      city = first = null; change(); clearTimeout(timer); ctl?.abort();
       const v = q.value.trim();
       if (v.length < 2) { box.innerHTML = ''; return; }
       timer = setTimeout(async () => {
@@ -465,6 +467,7 @@ function openTripForm(t) {
         try {
           const list = await api.cities(v, signal);
           if (signal.aborted) return;
+          first = list[0] || null; change();
           box.innerHTML = list.length ? list.map((c, i) => `<button type="button" data-i="${i}">${icon('pin')}<span><strong>${esc(c.name)}</strong> ${esc([c.region, c.country].filter((x) => x && x !== c.name).join(', '))}</span></button>`).join('') : '<p class="muted">No encuentro esa ciudad. Prueba con otra forma de escribirla.</p>';
           box.onclick = (e) => { const b = e.target.closest('button'); if (!b) return; city = list[b.dataset.i]; q.value = city.name; q.blur(); box.innerHTML = `<p class="picked">${icon('check')}${esc([city.name, city.country].filter(Boolean).join(', '))}</p>`; change(); };
         } catch { if (!signal.aborted) box.innerHTML = '<p class="muted">No se ha podido buscar. Comprueba la conexión.</p>'; }
@@ -484,6 +487,7 @@ function openTripForm(t) {
       if (moved) toast(`${moved} ${moved === 1 ? 'sitio ha pasado' : 'sitios han pasado'} a «Sin día».`);
       return;
     }
+    city ??= first;
     const n = { id: uid(), name: city.name, country: city.country, lat: city.lat, lon: city.lon, from, to, photo: null, stops: [] };
     state.trips.push(n); save();
     api.cityPhoto(n).then((src) => { if (src) { n.photo = src; save(); if (!sheet.open) route(); } }).catch(() => {});
@@ -569,6 +573,15 @@ const acts = {
     b.className = 'btn ' + (s.done ? 'yellow' : 'plain');
     b.setAttribute('aria-pressed', s.done);
     b.innerHTML = icon('check') + (s.done ? 'Visitado' : 'Marcar visitado');
+  },
+  here: (b) => {
+    const s = place(cur(), b.dataset.id);
+    b.disabled = true;
+    navigator.geolocation?.getCurrentPosition((p) => {
+      s.lat = p.coords.latitude; s.lon = p.coords.longitude; save();
+      if (b.isConnected) openStop(s.id);
+      toast('Ubicación guardada.');
+    }, () => { b.disabled = false; toast('No se ha podido leer tu ubicación.'); }, { enableHighAccuracy: true, timeout: 15000 });
   },
   move: (b) => {
     const t = cur(), s = place(t, b.dataset.id);
