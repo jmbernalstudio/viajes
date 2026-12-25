@@ -479,3 +479,25 @@ time .i, .wx .i, .leg .i, .me-photo > i .i { width: 16px; height: 16px; }
 .big-in .way { margin-top: 16px; }
 .pause .way { padding-left: 0; color: inherit; font-weight: 400; }
 .day:not([aria-current]) { max-width: 104px; }
+
+/* Líneas de transporte y billetes */
+.leg small, .way small { margin-top: 8px; }
+.leg small b.line, .way small b.line, .pause .way small b.line { display: inline-flex; align-items: center; gap: 4px; margin-right: 8px; padding: 0 8px; height: 32px; border-radius: 8px; background: #14203D; color: #fff; font-weight: 600; white-space: nowrap; vertical-align: middle; }
+.line .i { width: 16px !important; height: 16px !important; align-self: center !important; }
+.leg small b.l-blue, .way small b.l-blue { background: #2C66B0; }
+.leg small b.l-yellow, .way small b.l-yellow { background: #FDB913; color: #14203D; }
+.leg small b.l-green, .way small b.l-green { background: #00786A; }
+.leg small b.l-red, .way small b.l-red { background: #C8185A; }
+.leg small b.l-tram, .way small b.l-tram { background: #9A5B00; }
+.fare { position: relative; display: inline-flex; align-items: center; gap: 8px; height: 32px; margin-top: 8px; padding: 0 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--paper); color: var(--ink); font-weight: 600; }
+.fare::before { content: ''; position: absolute; inset: -8px 0; }
+.fare .i { width: 16px; height: 16px; align-self: center; }
+.fare .i:last-child { color: var(--link); }
+.fares h3 { margin-top: 24px; font-weight: 800; }
+.fares .fare-day + h3, .fares h3:first-child { margin-top: 24px; }
+.fares .btn { margin-top: 24px; }
+.fare-day { display: grid; padding: 16px; border-radius: 24px; background: var(--rest); color: var(--on-rest); }
+.fare-day strong { font-size: var(--t3); line-height: 1.2; font-weight: 800; letter-spacing: -.03em; }
+.fare-day p { margin-top: 8px; }
+@media (prefers-color-scheme: dark) { .line { box-shadow: 0 0 0 1px rgb(255 255 255 / .25); } }
+.leg small > span, .way small > span { display: block; margin-top: 4px; }

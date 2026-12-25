@@ -3,6 +3,7 @@ import * as cloud from './cloud.js';
 import { icon } from './icons.js';
 import * as api from './api.js';
 import * as ways from './ways.js';
+import { fareOf, best, euro } from './fares.js';
 import * as geo from './geo.js';
 import { sunset, clock, ics, instant } from './time.js';
 import { state, load, save, trip, parseBackup, onSaveError, isStale, onSave } from './store.js';
@@ -322,8 +323,33 @@ function wayHtml(m, label, r) {
   const say = (x) => (label ? `${label}, ${x}` : cap(x));
   if (wayOf(m) !== 'transit' || !r) return `${icon(WAY[wayOf(m)])}<span>${say(wayText(m))}: ${wayInfo(m)}</span>`;
   if (!r.rides.length) return `${icon('walk')}<span>${say('andando')}: ${fmtDist(m)}, unos ${r.min} min</span>`;
-  const kinds = r.kinds.length > 1 ? `${r.kinds.slice(0, -1).join(', ')} y ${r.kinds.at(-1)}` : r.kinds[0];
-  return `${icon('train')}<span>${say('en ' + kinds)}: ${fmtDist(m)}, unos ${r.min} min${r.rides.map((x) => `<small><b>${esc(cap(x.line))}</b> de ${esc(x.from)} a ${esc(x.to)}</small>`).join('')}</span>`;
+  const c = fareOf(cityOf(cur()));
+  return `${icon('route')}<span>${label ? label + ': ' : ''}${fmtDist(m)}, unos ${r.min} min${r.rides.map((x) => `<small>${lineTag(x.line)}<span>De ${esc(x.from)} a ${esc(x.to)}</span></small>`).join('')}
+    ${c ? `<button class="fare" data-act="fares" aria-label="Billete ${euro(c.one)}. Cómo se paga">${icon('ticket')}Billete ${euro(c.one)}${icon('info')}</button>` : ''}</span>`;
+}
+// Cada línea con su color, como en los carteles de la estación.
+function lineTag(name) {
+  const k = name.split(' ')[0], ic = { metro: 'train', bus: 'bus', 'tranvía': 'tram', tren: 'rail', barco: 'boat', autocar: 'bus' }[k] || 'route';
+  const color = k === 'metro' ? { azul: 'l-blue', amarillo: 'l-yellow', verde: 'l-green', rojo: 'l-red' }[name.split(' ')[1]] || '' : k === 'tranvía' ? 'l-tram' : '';
+  return `<b class="line ${color}">${icon(ic)}${esc(cap(name))}</b>`;
+}
+function openFares() {
+  const t = cur(), c = fareOf(cityOf(t));
+  if (!c) return;
+  const n = [...document.querySelectorAll('[data-way]')].filter((e) => ways.known(e.dataset.way)?.rides.length !== 0).length, b = best(c, n), two = goers(t).length;
+  const item = (h, p) => `<h3>${h}</h3><p>${p}</p>`;
+  openSheet(`<div class="sheet-head"><h2>Billetes de transporte</h2><button class="round soft" data-act="close" aria-label="Cerrar">${icon('close')}</button></div>
+    <div class="sheet-body fares">
+      ${n ? `<div class="fare-day"><span>${cap(fmtLong(ui.day).split(',')[0])}, ${n} ${n === 1 ? 'viaje' : 'viajes'} en transporte</span><strong>${euro(b.cost)}</strong><span>por persona${two > 1 ? `, ${euro(b.cost * two)} entre los ${two}` : ''}</span>
+        <p>${b.kind === 'day' ? `Compra el de 24 horas. Sueltos te costarían ${euro(n * c.one)}.` : `Compra ${n === 1 ? 'un billete suelto' : `${n} billetes sueltos`}. El de 24 horas cuesta ${euro(c.day)} y compensa a partir de ${Math.floor(c.day / c.one) + 1} viajes.`}</p></div>` : ''}
+      ${item(`Paga siempre con la tarjeta ${c.card}`, `Cuesta ${euro(c.cardPrice)}. ${c.what}`)}
+      ${item('Dónde comprarla', c.where)}
+      ${item('Qué cargar', `<b>${euro(c.one)}</b> ${c.one_}<br><b>${euro(c.day)}</b> ${c.day_}`)}
+      ${item('Cómo se usa', c.use)}
+      ${item('Si no la llevas', c.alt)}
+      <a class="btn plain wide" href="${c.url}" target="_blank" rel="noopener">Ver los precios oficiales</a>
+      <p class="hint">Precios comprobados en ${c.checked}.</p>
+    </div>`);
 }
 function loadWays(t) {
   const day = ui.day < today() ? today() : ui.day, tz = tzOf(t, ui.day);
@@ -1156,6 +1182,7 @@ const acts = {
   add: openAdd,
   open: (b) => openStop(b.dataset.id),
   home: () => openHome(),
+  fares: () => openFares(),
   geo: () => { state.geo = true; save(); geo.retry(); },
   sort: () => { hideToast(); ui.sorting = true; renderTrip(); },
   'sort-end': () => { ui.sorting = false; renderTrip(); },

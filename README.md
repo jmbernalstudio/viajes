@@ -21,6 +21,7 @@ y abrir http://localhost:8000
 | Archivo | Qué hace |
 | --- | --- |
 | `js/app.js` | Pantallas y acciones |
+| `js/fares.js` | Precios y billetes por ciudad (revisar cada año) |
 | `js/ways.js` | Qué transporte coger entre dos sitios |
 | `js/api.js` | Wikipedia, OpenStreetMap y Open-Meteo |
 | `js/store.js` | Guardado en el móvil, por duplicado, y copias |

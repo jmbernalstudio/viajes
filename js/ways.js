@@ -1,6 +1,7 @@
 // Qué transporte coger entre dos sitios, con los horarios reales de cada ciudad.
 // Los datos son de Transitous (transitous.org), un servicio gratuito de voluntarios: se pregunta poco y se guarda.
-const KEY = 'viajes-rutas', WEEK = 6048e5;
+import { fareOf } from './fares.js';
+const KEY = 'viajes-rutas-2', WEEK = 6048e5;
 let memo = {};
 try { memo = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* sin memoria se vuelve a preguntar */ }
 const keep = () => {
@@ -34,7 +35,9 @@ export function find(k, when) {
   tried.set(k, Date.now());
   const run = async () => {
     const [p] = k.split('|'), [a, b, c, d] = p.split(',');
-    const q = new URLSearchParams({ fromPlace: `${a},${b}`, toPlace: `${c},${d}`, time: new Date(when).toISOString(), numItineraries: 4 });
+    const q = new URLSearchParams({ fromPlace: `${a},${b}`, toPlace: `${c},${d}`, time: new Date(when).toISOString(), numItineraries: 5 });
+    const here = fareOf({ lat: +a, lon: +b }), there = fareOf({ lat: +c, lon: +d });
+    if (here && here === there) q.set('transitModes', here.modes);
     const r = await fetch(`https://api.transitous.org/api/v5/plan?${q}`, { signal: AbortSignal.timeout?.(12000) });
     if (!r.ok) throw new Error('HTTP ' + r.status);
     const way = pick(await r.json());
