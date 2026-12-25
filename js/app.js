@@ -194,10 +194,11 @@ function renderProfile() {
   };
   form.onsubmit = (e) => { e.preventDefault(); inp.blur(); };
   $('input[type=file]', form).onchange = async (e) => {
-    if (!e.target.files[0]) return;
-    let src;
-    try { src = await squarePhoto(e.target.files[0]); } catch { return toast('No se ha podido leer esa foto.'); }
-    if (await keep(cloud.user().name, src, 'Foto cambiada.') && $('.profile')) renderProfile();
+    const file = e.target.files[0];
+    if (!file) return;
+    let pic;
+    try { pic = await readPhoto(file); } catch { return toast('No se ha podido leer esa foto.'); } finally { e.target.value = ''; }
+    openCrop(pic, (src) => keep(cloud.user().name, src, 'Foto cambiada.'));
   };
 }
 
@@ -488,16 +489,86 @@ async function toCalendar(t, list) {
   save();
 }
 // Foto de perfil: cuadrada, centrada y pequeña.
-async function squarePhoto(file) {
+// La foto del móvil puede ser enorme: se pasa a un lienzo más pequeño para moverla con soltura.
+async function readPhoto(file) {
   const url = URL.createObjectURL(file);
   try {
     const im = new Image(); im.src = url; await im.decode();
-    const n = Math.min(im.width, im.height), c = document.createElement('canvas');
-    c.width = c.height = 224;
-    c.getContext('2d').drawImage(im, (im.width - n) / 2, (im.height - n) / 2, n, n, 0, 0, 224, 224);
-    for (let q = 0.82; q > 0.3; q -= 0.12) { const d = c.toDataURL('image/jpeg', q); if (d.length < 58000) return d; }
-    throw new Error('grande');
+    const k = Math.min(1, 1600 / Math.max(im.width, im.height)), c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(im.width * k)); c.height = Math.max(1, Math.round(im.height * k));
+    const g = c.getContext('2d');
+    g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+    g.drawImage(im, 0, 0, c.width, c.height);
+    return c;
   } finally { URL.revokeObjectURL(url); }
+}
+// Encajar la foto en el círculo: un dedo la mueve, dos la acercan. Nunca deja huecos dentro.
+function openCrop(pic, save) {
+  openSheet(`<div class="sheet-head"><h2>Encaja tu foto</h2><button class="round soft" data-act="close" aria-label="Cerrar sin cambiar la foto">${icon('close')}</button></div>
+    <div class="crop" tabindex="0" role="group" aria-label="Tu foto. Muévela con las flechas."><i></i></div>
+    <p class="crop-tip">Muévela con el dedo y pellizca para acercarla.</p>
+    <div class="crop-zoom"><button class="round soft" data-step="-12" aria-label="Alejar">${icon('minus')}</button><input type="range" min="0" max="100" step="any" value="0" aria-label="Zoom"><button class="round soft" data-step="12" aria-label="Acercar">${icon('plus')}</button></div>
+    <div class="edit-foot"><button class="btn blue wide">Usar esta foto</button></div>`);
+  const stage = $('.crop', sheet), bar = $('.crop-zoom input', sheet), ok = $('.edit-foot .btn', sheet);
+  stage.prepend(pic);
+  const MAX = 5, d = $('i', stage).offsetWidth, min = d / Math.min(pic.width, pic.height);
+  let s = min, x = pic.width / 2, y = pic.height / 2; // escala y punto de la foto que cae en el centro del círculo
+  const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+  const draw = () => {
+    const h = d / 2 / s;
+    x = clamp(x, h, pic.width - h); y = clamp(y, h, pic.height - h);
+    pic.style.transform = `translate(${stage.clientWidth / 2 - x * s}px, ${stage.clientHeight / 2 - y * s}px) scale(${s})`;
+    bar.value = Math.log(s / min) / Math.log(MAX) * 100;
+  };
+  // px, py: desde el centro del círculo hasta el punto que no debe moverse al hacer zoom.
+  const zoom = (to, px = 0, py = 0) => {
+    const n = clamp(to, min, min * MAX);
+    x += px / s - px / n; y += py / s - py / n; s = n; draw();
+  };
+  const at = (v) => min * MAX ** (v / 100);
+  draw();
+  bar.oninput = () => zoom(at(+bar.value));
+  for (const b of sheet.querySelectorAll('[data-step]')) b.onclick = () => zoom(at(+bar.value + +b.dataset.step));
+
+  const fingers = new Map();
+  const look = () => {
+    const l = [...fingers.values()].slice(0, 2), [a, b = a] = l;
+    return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, gap: Math.hypot(a.x - b.x, a.y - b.y) };
+  };
+  const middle = () => { const b = upright.box(stage); return { x: b.left + stage.clientWidth / 2, y: (b.top + b.bottom) / 2 }; };
+  stage.onpointerdown = (e) => {
+    if (e.button) return;
+    try { stage.setPointerCapture(e.pointerId); } catch { /* el dedo ya se ha levantado */ }
+    fingers.set(e.pointerId, upright.point(e));
+  };
+  stage.onpointermove = (e) => {
+    if (!fingers.has(e.pointerId)) return;
+    const was = look();
+    fingers.set(e.pointerId, upright.point(e));
+    const now = look(), m = middle();
+    x -= (now.x - was.x) / s; y -= (now.y - was.y) / s;
+    if (was.gap > 10 && now.gap > 10) zoom(s * now.gap / was.gap, now.x - m.x, now.y - m.y); else draw();
+  };
+  stage.onpointerup = stage.onpointercancel = stage.onlostpointercapture = (e) => fingers.delete(e.pointerId);
+  stage.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    const m = middle(), p = upright.point(e);
+    zoom(s * Math.exp(-e.deltaY / 300), p.x - m.x, p.y - m.y);
+  }, { passive: false });
+  stage.onkeydown = (e) => {
+    const k = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+    if (k) { e.preventDefault(); x -= k[0] * 10 / s; y -= k[1] * 10 / s; draw(); }
+  };
+  ok.onclick = async () => {
+    const c = document.createElement('canvas'), n = d / s, g = c.getContext('2d');
+    c.width = c.height = 288;
+    g.imageSmoothingQuality = 'high';
+    g.drawImage(pic, x - n / 2, y - n / 2, n, n, 0, 0, 288, 288);
+    let src;
+    for (let q = 0.85; q > 0.2; q -= 0.1) { src = c.toDataURL('image/jpeg', q); if (src.length < 58000) break; }
+    ok.disabled = true;
+    if (await save(src)) { if (ok.isConnected) closeSheet(); } else ok.disabled = false; // si falla, el encaje no se pierde
+  };
 }
 async function shrink(file) {
   const url = URL.createObjectURL(file);

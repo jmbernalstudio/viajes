@@ -1,5 +1,5 @@
 // Sube VERSION al publicar cambios para que los móviles descarguen la versión nueva.
-const VERSION = 'v10';
+const VERSION = 'v11';
 const SHELL = 'viajes-app-' + VERSION, PHOTOS = 'viajes-fotos', TILES = 'viajes-mapa';
 const FILES = ['./', 'css/app.css', 'js/app.js', 'js/api.js', 'js/geo.js', 'js/icons.js', 'js/store.js', 'js/time.js', 'js/cloud.js', 'js/upright.js', 'js/util.js', 'fonts/archivo.woff2',
   'vendor/leaflet/leaflet.js', 'vendor/leaflet/leaflet.css', 'manifest.webmanifest', 'icons/icon-180.png', 'icons/icon-192.png'];

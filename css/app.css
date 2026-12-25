@@ -359,3 +359,16 @@ time .i { width: 1em; height: 1em; }
 .edit-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 4px 20px 0; display: grid; gap: 16px; align-content: start; }
 .edit-foot { flex: none; padding: 20px; }
 .sheet:not(.tall) .sheet-body { padding-bottom: 20px; }
+
+/* Encajar la foto de perfil en el círculo */
+.crop { position: relative; flex: none; height: 320px; overflow: hidden; background: #14203D; touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; }
+.crop:active { cursor: grabbing; }
+.crop canvas { position: absolute; left: 0; top: 0; max-width: none; transform-origin: 0 0; }
+.crop i { position: absolute; left: 50%; top: 50%; width: 280px; height: 280px; margin: -140px 0 0 -140px; border-radius: 50%; box-shadow: 0 0 0 3px #fff, 0 0 0 999px rgb(8 16 52 / .62); pointer-events: none; }
+.crop-tip { padding: 14px 20px 0; text-align: center; color: var(--soft); }
+.crop-zoom { flex: none; display: flex; align-items: center; gap: 12px; padding: 12px 20px 0; }
+.crop-zoom input { flex: 1; min-width: 0; height: 44px; margin: 0; background: none; appearance: none; -webkit-appearance: none; touch-action: none; }
+.crop-zoom input::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: var(--line); }
+.crop-zoom input::-moz-range-track { height: 6px; border-radius: 3px; background: var(--line); }
+.crop-zoom input::-webkit-slider-thumb { -webkit-appearance: none; width: 28px; height: 28px; margin-top: -11px; border-radius: 50%; background: var(--blue); }
+.crop-zoom input::-moz-range-thumb { width: 28px; height: 28px; border: 0; border-radius: 50%; background: var(--blue); }
