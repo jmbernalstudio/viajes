@@ -16,7 +16,7 @@ const setSess = (d) => {
   sess = d && { access: d.access_token, refresh: d.refresh_token, until: Date.now() + (d.expires_in - 60) * 1000, user: { id: d.user.id, email: d.user.email, name: d.user.user_metadata?.name || '' } };
   try { sess ? localStorage.setItem(SESSION, JSON.stringify(sess)) : localStorage.removeItem(SESSION); } catch { /* sin espacio */ }
 };
-export const user = () => sess?.user || null;
+export const user = () => (sess ? { ...sess.user, ...state.me, name: state.me?.name || sess.user.name } : null);
 
 class CloudError extends Error { constructor(status, msg) { super(msg); this.status = status; } }
 async function http(path, { method = 'GET', body, token, headers } = {}) {
@@ -60,7 +60,7 @@ export async function signOut() {
   setSess(null);
   const s = state.sync || {};
   state.trips = state.trips.filter((x) => !s[x.id]);
-  state.sync = {}; state.waiting = []; state.deleted = [];
+  state.sync = {}; state.waiting = []; state.deleted = []; state.me = null;
   await save();
 }
 
@@ -108,10 +108,11 @@ function applyTo(t, data) {
 
 let pulled = 0;
 async function pull() {
-  const list = await rpc('my_trips');
+  const [list, me] = await Promise.all([rpc('my_trips'), rpc('my_profile')]);
   if (hooks.busy()) return false;
   const S = (state.sync ??= {}), gone = (state.deleted ??= []);
   let changed = false;
+  if (me && !eq(me, state.me)) { state.me = me; changed = true; }
   const waiting = list.filter((r) => r.status === 'pending').map(({ id, name, from, to, by }) => ({ id, name, from, to, by }));
   if (!eq(waiting, state.waiting || [])) { state.waiting = waiting; changed = true; }
   const ok = list.filter((r) => r.status === 'ok');
@@ -153,7 +154,7 @@ async function push() {
     if (!s) {
       try {
         const [r] = await rest('trips?select=rev,token', { method: 'POST', body: { id: t.id, owner: sess.user.id, data }, headers: { Prefer: 'return=representation' } });
-        (state.sync ??= {})[t.id] = { rev: r.rev, token: r.token, base: data, mine: true, people: [{ id: sess.user.id, name: sess.user.name, owner: true, status: 'ok' }] };
+        (state.sync ??= {})[t.id] = { rev: r.rev, token: r.token, base: data, mine: true, people: [{ id: sess.user.id, name: user().name, avatar: state.me?.avatar || null, owner: true, status: 'ok' }] };
       } catch (e) {
         if (e.status !== 409) throw e;
         if (!hooks.busy() && !location.hash.includes(t.id)) t.id = uid(); // ese identificador es de otra persona
@@ -196,4 +197,10 @@ export async function people(id) {
   const r = (await rpc('my_trips')).find((x) => x.id === id);
   if (r && state.sync[id]) state.sync[id].people = r.people;
   save(true);
+}
+export async function saveProfile(name, avatar) {
+  await rpc('save_profile', { new_name: name, new_avatar: avatar || null });
+  state.me = { name, avatar: avatar || null };
+  for (const x of Object.values(state.sync || {})) x.people?.forEach((p) => { if (p.id === sess.user.id) Object.assign(p, state.me); });
+  await save(true);
 }

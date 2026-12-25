@@ -24,6 +24,7 @@ y abrir http://localhost:8000
 | `js/api.js` | Wikipedia, OpenStreetMap y Open-Meteo |
 | `js/store.js` | Guardado en el móvil, por duplicado, y copias |
 | `js/cloud.js` | Cuenta, sincronización y viajes compartidos |
+| `js/upright.js` | Mantiene la app en vertical aunque gire el móvil |
 | `js/time.js` | Puesta de sol y avisos de calendario |
 | `supabase/` | Tablas, permisos y la función de registro |
 | `js/geo.js` | Ubicación |

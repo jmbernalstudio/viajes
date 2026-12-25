@@ -1,3 +1,4 @@
+import * as upright from './upright.js';
 import * as cloud from './cloud.js';
 import { icon } from './icons.js';
 import * as api from './api.js';
@@ -23,6 +24,10 @@ const cityOf = (t, day = ui.day) => t.cities?.find((c) => c.id === (day ? t.base
 const tzOf = (t, day) => cityOf(t, day).tz || t.tz || null;
 const place = (t, id) => t.stops.find((s) => s.id === id);
 
+// El borde de foco solo aparece si se navega con teclado.
+addEventListener('keydown', (e) => { if (e.key === 'Tab') document.documentElement.classList.add('keys'); });
+addEventListener('pointerdown', () => document.documentElement.classList.remove('keys'));
+
 /* ---------- Avisos ---------- */
 let toastTimer;
 function toast(msg, action) {
@@ -46,6 +51,7 @@ function openSheet(html, tall) {
   sheet.style.transform = '';
   sheet.innerHTML = `<div class="grab" data-grab><i></i></div>${html}`;
   if (!sheet.open) sheet.showModal();
+  sheet.focus({ preventScroll: true }); // que no se quede marcado el primer botón
 }
 function closeSheet() {
   if (!sheet.open || sheet.classList.contains('out')) return;
@@ -59,11 +65,11 @@ sheet.addEventListener('click', (e) => { if (e.target === sheet) closeSheet(); }
 sheet.addEventListener('pointerdown', (e) => {
   const g = e.target.closest('[data-grab]');
   if (!g) return;
-  const y0 = e.clientY, t0 = e.timeStamp;
+  const y0 = upright.point(e).y, t0 = e.timeStamp;
   let dy = 0;
   g.setPointerCapture(e.pointerId);
   sheet.classList.add('dragging');
-  g.onpointermove = (m) => { dy = Math.max(0, m.clientY - y0); sheet.style.transform = `translateY(${dy}px)`; };
+  g.onpointermove = (m) => { dy = Math.max(0, upright.point(m).y - y0); sheet.style.transform = `translateY(${dy}px)`; };
   g.onpointerup = g.onpointercancel = (u) => {
     g.onpointermove = g.onpointerup = g.onpointercancel = null;
     sheet.classList.remove('dragging');
@@ -103,6 +109,7 @@ function paintDistances() {
 }
 
 /* ---------- Quiénes van ---------- */
+const face = (p) => `<b class="face">${/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(p.avatar || '') ? `<img src="${p.avatar}" alt="">` : esc((p.name || '?').charAt(0).toUpperCase())}</b>`;
 const goers = (t) => (cloud.info(t.id)?.people || []).filter((p) => p.status === 'ok');
 const asking = (t) => (cloud.info(t.id)?.people || []).filter((p) => p.status === 'pending');
 const names = (l) => { const n = l.map((p) => p.name); return n.length < 2 ? n.join('') : `${n.slice(0, -1).join(', ')} y ${n.at(-1)}`; };
@@ -122,7 +129,7 @@ function renderHome() {
   if (!cloud.user() && !list.length && !ui.guest) return renderAuth();
   app.innerHTML = `<div class="home">
     <header class="home-top"><h1>Viajes</h1>
-      <button class="round" data-act="home-menu" aria-label="Opciones">${icon('more')}</button></header>
+      ${cloud.user() ? `<button class="me-btn" data-act="home-menu" aria-label="Tu perfil y opciones"><span>${esc(cloud.user().name)}</span>${face(cloud.user())}</button>` : `<button class="round" data-act="home-menu" aria-label="Opciones">${icon('more')}</button>`}</header>
     <main class="home-list">
       ${cloud.user() ? '' : `<button class="notice" data-act="account"><strong>Tus viajes solo están en este móvil</strong><span>Entra con tu correo para no perderlos</span></button>`}
       ${(state.waiting || []).map((w) => `<div class="notice wait"><strong>${esc(w.name)}</strong><span>Esperando a que ${esc(w.by)} te deje entrar</span></div>`).join('')}
@@ -161,7 +168,7 @@ function renderTrip() {
         <span class="gap"></span><button class="round" data-act="share" data-id="${t.id}" aria-label="Compartir y ver quiénes vais">${icon('download')}${asking(t).length ? `<i>${asking(t).length}</i>` : ''}</button>
         <button class="round" data-act="trip-menu" aria-label="Opciones del viaje">${icon('more')}</button></div>
       <div class="top-title"><h1>${esc(t.name)}</h1><p>${fmtRange(t.from, t.to)}</p></div>
-      ${goers(t).length > 1 ? `<button class="who" data-act="share" data-id="${t.id}">${goers(t).slice(0, 4).map((p) => `<b>${esc(p.name.charAt(0).toUpperCase())}</b>`).join('')}<span>${esc(names(goers(t)))}</span></button>` : ''}
+      ${goers(t).length > 1 ? `<button class="who" data-act="share" data-id="${t.id}">${goers(t).slice(0, 4).map(face).join('')}<span>${esc(names(goers(t)))}</span></button>` : ''}
       <nav class="days" aria-label="Días">
         ${daysOf(t).map((d) => `<button class="day" data-act="day" data-day="${d}" aria-label="${fmtLong(d)}" ${ui.day === d ? 'aria-current="true"' : ''}><small>${d === today() ? 'hoy' : fmtWeekday(d)}</small><b>${+d.slice(8)}</b></button>`).join('')}
         ${loose.length ? `<button class="day loose" data-act="day" data-day="" aria-label="Por colocar, ${loose.length}" ${ui.day === null ? 'aria-current="true"' : ''}><small>Por colocar</small><b>${loose.length}</b></button>` : ''}
@@ -288,7 +295,7 @@ function renderSorting(t, list, body) {
     if (!g) return;
     e.preventDefault();
     const li = g.closest('li'), items = [...ol.children], from = items.indexOf(li), h = li.offsetHeight + 8, sc = $('.scroll', body);
-    const y0 = e.clientY, s0 = sc.scrollTop;
+    const y0 = upright.point(e).y, s0 = sc.scrollTop;
     let to = from, y = y0, raf;
     g.setPointerCapture(e.pointerId);
     li.classList.add('drag');
@@ -299,13 +306,13 @@ function renderSorting(t, list, body) {
       items.forEach((o, i) => { if (o !== li) o.style.transform = `translateY(${i > from && i <= to ? -h : i < from && i >= to ? h : 0}px)`; });
     };
     const auto = () => {
-      const r = sc.getBoundingClientRect();
+      const r = upright.box(sc);
       const v = y < r.top + 50 ? -6 : y > r.bottom - 50 ? 6 : 0;
       if (v) { sc.scrollTop += v; place(); }
       raf = requestAnimationFrame(auto);
     };
     raf = requestAnimationFrame(auto);
-    g.onpointermove = (m) => { y = m.clientY; place(); };
+    g.onpointermove = (m) => { y = upright.point(m).y; place(); };
     g.onpointerup = g.onpointercancel = () => {
       cancelAnimationFrame(raf);
       g.onpointermove = g.onpointerup = g.onpointercancel = null;
@@ -329,6 +336,7 @@ function destroyMap() { map?.remove(); map = null; meDot = null; }
 function renderMap(t) {
   $('.body').innerHTML = '<div id="map"></div><p class="map-note" hidden></p>';
   const list = stopsOf(t, ui.day), pts = list.filter(hasPos);
+  upright.fixMap();
   map = L.map('map', { zoomControl: false }).setView([cityOf(t).lat, cityOf(t).lon], 13);
   L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>' }).addTo(map);
   map.attributionControl.setPrefix(false);
@@ -429,6 +437,18 @@ async function toCalendar(t, list) {
   list.forEach((s) => { s.alarmAt = `${s.day} ${s.time}`; });
   save();
 }
+// Foto de perfil: cuadrada, centrada y pequeña.
+async function squarePhoto(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const im = new Image(); im.src = url; await im.decode();
+    const n = Math.min(im.width, im.height), c = document.createElement('canvas');
+    c.width = c.height = 224;
+    c.getContext('2d').drawImage(im, (im.width - n) / 2, (im.height - n) / 2, n, n, 0, 0, 224, 224);
+    for (let q = 0.82; q > 0.3; q -= 0.12) { const d = c.toDataURL('image/jpeg', q); if (d.length < 58000) return d; }
+    throw new Error('grande');
+  } finally { URL.revokeObjectURL(url); }
+}
 async function shrink(file) {
   const url = URL.createObjectURL(file);
   try {
@@ -503,7 +523,7 @@ async function openShare(id) {
   if (!cloud.info(id)) await cloud.sync();
   const s = cloud.info(id);
   if (!s) return toast('No se ha podido subir el viaje. Comprueba la conexión.');
-  const row = (p) => `<li class="person"><b>${esc(p.name.charAt(0).toUpperCase())}</b><span><strong>${esc(p.name)}${p.id === cloud.user().id ? ' (tú)' : ''}</strong>${p.status === 'pending' ? `<small>${esc(p.email || '')}</small>` : p.owner ? '<small>Creó el viaje</small>' : p.email ? `<small>${esc(p.email)}</small>` : ''}</span>
+  const row = (p) => `<li class="person">${face(p)}<span><strong>${esc(p.name)}${p.id === cloud.user().id ? ' (tú)' : ''}</strong>${p.status === 'pending' ? `<small>${esc(p.email || '')}</small>` : p.owner ? '<small>Creó el viaje</small>' : p.email ? `<small>${esc(p.email)}</small>` : ''}</span>
     ${p.status === 'pending' ? `<button class="btn plain" data-act="answer" data-id="${id}" data-who="${esc(p.id)}" data-ok="0">No</button><button class="btn blue" data-act="answer" data-id="${id}" data-who="${esc(p.id)}" data-ok="1">Aceptar</button>`
       : s.mine && !p.owner ? `<button class="btn plain" data-act="answer" data-id="${id}" data-who="${esc(p.id)}" data-ok="0">Quitar</button>` : ''}</li>`;
   const wait = asking(t);
@@ -801,15 +821,37 @@ const acts = {
   'home-menu': () => {
     const u = cloud.user();
     openSheet(`<div class="menu">
-      ${u ? `<p><strong>${esc(u.name)}</strong><br>${esc(u.email)}</p>` : `<button data-act="account">${icon('user')}Entrar o crear cuenta</button>`}
+      ${u ? `<form class="profile"><label class="me-photo" aria-label="Cambiar tu foto">${face(u)}<i>${icon('camera')}</i><input type="file" accept="image/*"></label>
+        <div><label class="me-name"><span class="sr">Tu nombre</span><input name="name" maxlength="40" autocomplete="given-name" enterkeyhint="done" value="${esc(u.name)}">${icon('pencil')}</label><p>${esc(u.email)}</p></div></form>`
+      : `<button data-act="account">${icon('user')}Entrar o crear cuenta</button>`}
+      ${u?.avatar ? `<button data-act="no-photo">${icon('close')}Quitar mi foto</button>` : ''}
       ${state.trips.length ? `<button data-act="backup-all">${icon('download')}Guardar una copia de mis viajes</button>` : ''}
-      <label>${icon('upload')}Abrir una copia<input type="file" accept=".json,application/json"></label>
+      <label>${icon('upload')}Abrir una copia<input type="file" data-restore accept=".json,application/json"></label>
       ${state.trash?.length ? `<button data-act="untrash">${icon('tray')}Recuperar viajes quitados</button>` : ''}
       ${u ? `<button data-act="sign-out">${icon('leave')}Cerrar sesión</button>` : ''}
-      <p>${u ? { ok: 'Todo guardado en tu cuenta.', red: 'Sin conexión. Los cambios se subirán al recuperarla.', error: 'No se ha podido guardar en tu cuenta. Se reintentará solo.' }[cloudState] || 'Guardando en tu cuenta…' : 'Tus viajes se guardan solo en este móvil. Si borras la app, se borran con ella.'}</p>
-      <p>Datos de Wikipedia, OpenStreetMap y Open-Meteo.</p></div>`);
-    $('input', sheet).onchange = (e) => e.target.files[0] && restore(e.target.files[0]);
+      <p>${u ? { ok: 'Todo guardado en tu cuenta.', red: 'Sin conexión. Los cambios se subirán al recuperarla.', error: 'No se ha podido guardar en tu cuenta. Se reintentará solo.' }[cloudState] || 'Guardando en tu cuenta…' : 'Tus viajes se guardan solo en este móvil. Si borras la app, se borran con ella.'}
+      Datos de Wikipedia, OpenStreetMap y Open-Meteo.</p></div>`);
+    $('[data-restore]', sheet).onchange = (e) => e.target.files[0] && restore(e.target.files[0]);
+    const me = $('.profile', sheet);
+    if (!me) return;
+    const inp = me.elements.name;
+    const keep = async (name, avatar, msg) => {
+      try { await cloud.saveProfile(name, avatar); toast(msg); return true; } catch { toast('No se ha podido guardar. Comprueba la conexión.'); return false; }
+    };
+    inp.onchange = async () => {
+      const name = inp.value.trim(), now = cloud.user();
+      if (!name || name === now.name) { inp.value = now.name; return; }
+      if (!await keep(name, now.avatar, 'Nombre cambiado.')) inp.value = now.name;
+    };
+    me.onsubmit = (e) => { e.preventDefault(); inp.blur(); };
+    $('input[type=file]', me).onchange = async (e) => {
+      if (!e.target.files[0]) return;
+      let src;
+      try { src = await squarePhoto(e.target.files[0]); } catch { return toast('No se ha podido leer esa foto.'); }
+      if (await keep(cloud.user().name, src, 'Foto cambiada.') && $('.profile', sheet)) acts['home-menu']();
+    };
   },
+  'no-photo': async () => { try { await cloud.saveProfile(cloud.user().name, null); acts['home-menu'](); } catch { toast('No se ha podido quitar. Comprueba la conexión.'); } },
   'backup-all': () => backup(state.trips, 'mis-viajes'),
   'trip-menu': () => openSheet(`<div class="menu">
       <button data-act="edit-trip">${icon('calendar')}Cambiar nombre o fechas</button>
@@ -917,17 +959,7 @@ document.addEventListener('click', (e) => {
 });
 
 /* ---------- Arranque ---------- */
-// Instalada en el iPhone, 100dvh descuenta la barra de estado y deja una franja vacía abajo.
-// Ahí la app siempre ocupa la pantalla entera, así que se usa el alto de la pantalla.
-function fitHeight() {
-  const portrait = matchMedia('(orientation: portrait)').matches;
-  const h = portrait ? Math.max(screen.width, screen.height) : 0;
-  const gap = h - innerHeight;
-  if (navigator.standalone && gap >= 100) return; // teclado abierto: se mantiene lo que había
-  document.documentElement.style.setProperty('--h', navigator.standalone && gap > 0 && gap < 100 ? h + 'px' : '100dvh');
-}
-fitHeight();
-addEventListener('resize', fitHeight);
+upright.start(() => map?.invalidateSize());
 
 function route() {
   const m = location.hash.match(/^#\/v\/([\w-]+)/);
