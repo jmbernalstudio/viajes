@@ -48,6 +48,11 @@ export const fmtWalk = (m) => {
   return w > 90 ? '' : `unos ${w} min andando`;
 };
 
+// Cómo conviene ir de un sitio a otro.
+export const wayOf = (m) => (walkMin(m) <= 25 ? 'walk' : m < 30000 ? 'transit' : 'car');
+export const wayText = (m) => ({ walk: 'andando', transit: 'en metro o bus', car: 'en coche o tren' })[wayOf(m)];
+export const wayInfo = (m) => (wayOf(m) === 'walk' ? `${fmtDist(m)}, unos ${walkMin(m)} min` : fmtDist(m));
+
 // Encadena siempre el sitio más cercano al anterior.
 export const nearestOrder = (stops, start) => {
   const left = stops.filter(hasPos), out = [];

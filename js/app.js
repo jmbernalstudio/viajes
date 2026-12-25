@@ -5,7 +5,7 @@ import * as api from './api.js';
 import * as geo from './geo.js';
 import { sunset, clock, ics } from './time.js';
 import { state, load, save, trip, parseBackup, onSaveError, isStale, onSave } from './store.js';
-import { uid, esc, norm, today, addDays, daysOf, diffDays, fmtLong, fmtShort, fmtWeekday, fmtDay, fmtMonth, fmtRange, cap, dist, hasPos, fmtDist, fmtWalk, nearestOrder } from './util.js';
+import { uid, esc, norm, today, addDays, daysOf, diffDays, fmtLong, fmtShort, fmtWeekday, fmtDay, fmtMonth, fmtRange, cap, dist, hasPos, fmtDist, fmtWalk, wayOf, wayText, wayInfo, nearestOrder } from './util.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const app = $('#app'), sheet = $('#sheet'), toastEl = $('#toast');
@@ -89,13 +89,20 @@ document.addEventListener('error', (e) => {
   }
 }, true);
 
-// Con la casa puesta, las distancias salen siempre de ella; si no, de donde estés.
+// Con la casa puesta, el primer sitio del día se mide desde ella y los demás desde el sitio anterior.
+// Sin casa, desde donde estés.
+const originOf = (p) => {
+  const home = cur()?.home;
+  if (!home) return { at: geo.pos(), from: '' };
+  const l = p.day ? stopsOf(cur(), p.day) : [], prev = l.slice(0, Math.max(0, l.indexOf(p))).filter(hasPos).at(-1);
+  return prev ? { at: prev, from: 'desde el anterior' } : { at: home, from: 'desde casa' };
+};
 const distText = (p) => {
-  const home = cur()?.home, me = home || geo.pos();
   if (!hasPos(p)) return { d: '', w: 'Sin ubicación' };
-  if (!me) return { d: '', w: '' };
-  const m = dist(me, p);
-  return { d: fmtDist(m), w: fmtWalk(m), home: !!home };
+  const { at, from } = originOf(p);
+  if (!at) return { d: '', w: '' };
+  const m = dist(at, p);
+  return { d: fmtDist(m), w: from ? wayText(m) + (wayOf(m) === 'walk' ? `, unos ${wayInfo(m).split('unos ')[1]}` : '') : fmtWalk(m), from };
 };
 // Las distancias se refrescan solas sin volver a pintar la pantalla.
 function paintDistances() {
@@ -104,10 +111,10 @@ function paintDistances() {
   document.querySelectorAll('[data-dist]').forEach((el) => {
     const s = place(t, el.dataset.dist);
     if (!s) return;
-    const { d, w, home } = distText(s);
+    const { d, w, from } = distText(s);
     el.innerHTML = el.dataset.fmt === 'big'
-      ? (d ? `<b>${d}</b><span>${home ? `desde casa${w ? ', ' + w : ''}` : w || 'en línea recta'}</span>` : `<span>${w}</span>`)
-      : esc([d && `a ${d}${home ? ' de casa' : ''}`, w].filter(Boolean).join(', ') || cap(s.desc));
+      ? (d ? `<b>${d}</b><span>${[from, w].filter(Boolean).join(', ') || 'en línea recta'}</span>` : `<span>${w}</span>`)
+      : esc((from && s.day ? '' : [d && `a ${d}`, w, from].filter(Boolean).join(', ')) || cap(s.desc)) /* en un día ya se lee en la línea que une los sitios */;
   });
 }
 
@@ -304,10 +311,11 @@ function dayHead(t) {
     <button class="town" data-act="town">${icon(c === t ? 'pin' : 'car')}<span>${c === t ? esc(t.name) : `Excursión a ${esc(c.name)}`}</span><u>Cambiar</u></button>${sun}${wx}</div>`;
 }
 
+const WAY = { walk: 'walk', transit: 'train', car: 'car' };
 const homeLeg = (t, s, label) => {
   if (!t.home || !hasPos(s)) return '';
   const m = dist(t.home, s);
-  return `<p class="leg">${icon('house')}${label}: ${[fmtDist(m), fmtWalk(m)].filter(Boolean).join(', ')}</p>`;
+  return `<p class="leg">${icon(WAY[wayOf(m)])}<span>${label}, ${wayText(m)}: ${wayInfo(m)}</span></p>`;
 };
 function geoRow() {
   if (cur().home) return '';
@@ -350,8 +358,8 @@ function renderList(t) {
             <span class="txt"><strong>${time}${esc(s.name)}</strong><span data-dist="${s.id}"></span></span></button>
           ${check}</article>`;
     const cut = nx && ui.day !== null && partOf(s) !== partOf(nx);
-    const out = ui.day !== null && !i ? homeLeg(t, s, 'Desde casa') : '', back = ui.day !== null && !nx ? homeLeg(t, s, 'Vuelta a casa') : '';
-    return `<li>${out}${inner}${back}${cut ? '' : leg !== null ? `<p class="leg">${icon(fmtWalk(leg) ? 'walk' : 'route')}${[fmtDist(leg), fmtWalk(leg)].filter(Boolean).join(', ')}</p>` : ''}</li>`;
+    const out = ui.day !== null && !i && s.id !== nextId ? homeLeg(t, s, 'Desde casa') : '', back = ui.day !== null && !nx ? homeLeg(t, s, 'Vuelta a casa') : '';
+    return `<li>${out}${inner}${back}${cut || (t.home && nx?.id === nextId) ? '' : leg !== null ? `<p class="leg">${icon(WAY[wayOf(leg)])}<span>${cap(wayText(leg))}: ${wayInfo(leg)}</span></p>` : ''}</li>`;
   };
   const block = (p) => {
     const l = list.filter((s) => partOf(s) === p), name = p === 'm' ? 'Mañana' : 'Tarde';
@@ -361,7 +369,7 @@ function renderList(t) {
   const lastM = list.filter((s) => partOf(s) === 'm').at(-1), firstT = list.find((s) => partOf(s) === 't');
   const gap = lastM && firstT && hasPos(lastM) && hasPos(firstT) ? dist(lastM, firstT) : null;
   const rows = ui.day === null ? `<ol class="stops">${list.map(rowOf).join('')}</ol>`
-    : `${block('m')}<p class="pause">${icon('food')}<span>Almuerzo y descanso</span>${gap !== null ? `<small>Lo siguiente está a ${fmtDist(gap)}</small>` : ''}</p>${block('t')}`;
+    : `${block('m')}<p class="pause">${icon('food')}<span>Almuerzo y descanso</span>${gap !== null ? `<small>Hasta lo siguiente, ${wayText(gap)}: ${wayInfo(gap)}</small>` : ''}</p>${block('t')}`;
   body.innerHTML = `<div class="scroll">${dayHead(t)}${geoRow()}
     ${rows}
     ${list.length > 1 || ui.day !== null ? `<div class="tools"><button class="btn plain" data-act="sort">${icon('sort')}Cambiar el orden</button>
@@ -926,7 +934,7 @@ function openHome(change) {
     return;
   }
   openSheet(`${head('¿Dónde te quedas?')}
-    <form class="edit-form" novalidate><div class="edit-body"><p class="muted">Las distancias saldrán siempre desde aquí.</p>
+    <form class="edit-form" novalidate><div class="edit-body"><p class="muted">El primer sitio de cada día se medirá desde aquí, y los demás desde el anterior.</p>
       <label class="field"><span>Dirección o nombre del alojamiento</span><input autocomplete="off" autocorrect="off" enterkeyhint="search" placeholder="Rua Augusta 100"></label>
       <button type="button" class="btn plain" data-h="here">${icon('nav')}Estoy en la casa ahora</button>
       <div class="cities"></div></div>
