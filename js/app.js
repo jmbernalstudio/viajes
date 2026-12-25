@@ -569,13 +569,27 @@ function openStop(id) {
     <h3>Día</h3>
     <div class="chips">${[...daysOf(t), null].map((d) => `<button data-act="move" data-id="${s.id}" data-day="${d || ''}" aria-pressed="${s.day === d}">${d ? cap(fmtShort(d)) : 'Decidir más tarde'}</button>`).join('')}</div>
     <div class="partpick" ${s.day ? '' : 'hidden'}><h3>Momento del día</h3><div class="chips">${[['m', 'Mañana'], ['t', 'Tarde']].map(([p, n]) => `<button data-act="part" data-id="${s.id}" data-part="${p}" aria-pressed="${partOf(s) === p}">${n}</button>`).join('')}</div></div>
-    <label class="field"><span>Hora de la entrada o reserva</span><input type="time" data-set="time" value="${esc(s.time)}"></label>
+    <label class="field"><span>Hora de la entrada o reserva</span><input type="time" data-set="time"></label>
+    <button class="btn plain wide" data-h="no-time" hidden>${icon('close')}Quitar la hora</button>
     <div class="alarm"></div>
     <label class="field"><span>Notas</span><textarea rows="3" data-set="note" placeholder="Reserva, precio, qué pedir…">${esc(s.note)}</textarea></label>
     <button class="btn plain danger" data-act="remove" data-id="${s.id}">${icon('trash')}Quitar del viaje</button>
   </div>`, true);
   paintDistances();
-  sheet.querySelectorAll('[data-set]').forEach((el) => { el.oninput = () => { s[el.dataset.set] = el.value; if (el.dataset.set === 'time') { onTime(t, s); paintAlarm(t, s); } save(); }; });
+  // La hora se pone aquí y no en el HTML: «Restablecer» del iPhone vuelve al valor escrito en el HTML, y así la deja vacía.
+  const hour = $('[data-set=time]', sheet), off = $('[data-h=no-time]', sheet);
+  hour.value = s.time;
+  off.hidden = !s.time;
+  sheet.querySelectorAll('[data-set]').forEach((el) => {
+    el.oninput = el.onchange = () => {
+      const k = el.dataset.set;
+      if (s[k] === el.value) return;
+      s[k] = el.value;
+      if (k === 'time') { off.hidden = !s.time; onTime(t, s); paintAlarm(t, s); }
+      save();
+    };
+  });
+  off.onclick = () => { hour.value = ''; hour.onchange(); };
   paintAlarm(t, s);
   $('[data-file]', sheet).onchange = async (e) => {
     const file = e.target.files[0];
@@ -606,7 +620,7 @@ const alarmsOf = (s) => s.alarms || [60, 0];
 function paintAlarm(t, s) {
   const el = $('.alarm', sheet);
   if (!el) return;
-  if (!s.time) { el.innerHTML = ''; return; }
+  if (!s.time) { el.innerHTML = s.alarmAt ? '<p class="hint">Si ya pusiste la alarma, bórrala también en el Calendario del iPhone.</p>' : ''; return; }
   if (!s.day) { el.innerHTML = '<p class="muted">Elige un día para poder ponerle alarma.</p>'; return; }
   const now = `${s.day} ${s.time}`;
   el.innerHTML = `<h3>Avisarme</h3><div class="chips">${LEADS.map(([m, n]) => `<button data-act="lead" data-id="${s.id}" data-min="${m}" aria-pressed="${alarmsOf(s).includes(m)}">${n}</button>`).join('')}</div>

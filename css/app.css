@@ -506,3 +506,4 @@ time .i, .wx .i, .leg .i, .me-photo > i .i { width: 16px; height: 16px; }
 .park .btn { margin-top: 16px; }
 .park .hint a { color: var(--link); text-decoration: underline; }
 .park + .edit-foot { border-top: 1px solid var(--line); }
+.btn[hidden] { display: none; }
