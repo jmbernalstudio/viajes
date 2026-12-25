@@ -82,7 +82,7 @@ const photo = (src, kind, small) => src
   ? `<img src="${esc(small ? src.replace('/960px-', '/330px-') : src)}" alt="" loading="lazy" decoding="async">`
   : `<span class="nophoto">${icon(['food', 'bed', 'train', 'shop'].includes(kind) ? kind : 'pin')}</span>`;
 document.addEventListener('error', (e) => {
-  if (e.target.tagName === 'IMG' && !e.target.closest('.leaflet-container')) {
+  if (e.target.tagName === 'IMG' && !e.target.classList.contains('leaflet-tile')) {
     const s = document.createElement('span'); s.className = 'nophoto'; s.innerHTML = icon('pin'); e.target.replaceWith(s);
   }
 }, true);
@@ -153,8 +153,7 @@ function renderHome() {
 /* ---------- Perfil ---------- */
 const options = () => {
   const u = cloud.user();
-  return `${u?.avatar ? `<button data-act="no-photo">${icon('close')}Quitar mi foto</button>` : ''}
-    ${state.trips.length ? `<button data-act="backup-all">${icon('download')}Guardar una copia de mis viajes</button>` : ''}
+  return `${state.trips.length ? `<button data-act="backup-all">${icon('download')}Guardar una copia de mis viajes</button>` : ''}
     <label>${icon('upload')}Abrir una copia<input type="file" data-restore accept=".json,application/json"></label>
     ${state.trash?.length ? `<button data-act="untrash">${icon('tray')}Recuperar viajes quitados</button>` : ''}
     ${u ? `<button data-act="sign-out">${icon('leave')}Cerrar sesión</button>` : ''}
@@ -175,30 +174,42 @@ function renderProfile() {
   document.title = 'Mi perfil';
   app.innerHTML = `<div class="profile-page">
     <header class="page-top"><a class="round back" href="#/" aria-label="Volver a mis viajes">${icon('back')}</a><h1>Mi perfil</h1></header>
-    <form class="profile"><label class="me-photo" aria-label="Cambiar tu foto">${face(u)}<i>${icon('camera')}</i><input type="file" accept="image/*"></label>
-      <div><label class="me-name"><span class="sr">Tu nombre</span><input name="name" maxlength="40" autocomplete="given-name" enterkeyhint="done" value="${esc(u.name)}">${icon('pencil')}</label><p>${esc(u.email)}</p></div></form>
+    <section class="profile">${face(u)}<div><strong>${esc(u.name)}</strong><p>${esc(u.email)}</p></div><button class="btn" data-act="edit-me">Editar</button></section>
     <h2>Viajas con</h2>
     <ul>${people.map((p) => `<li class="person">${face(p)}<span><strong>${esc(p.name)}</strong><small>${esc(p.trips.join(', '))}</small></span></li>`).join('')}
       <li><button class="person invite" data-act="invite"><b class="face">${icon('plus')}</b><span><strong>${people.length ? 'Invitar a alguien' : 'Invita a alguien a tu viaje'}</strong></span></button></li></ul>
     <div class="menu">${options()}</div></div>`;
   if (y) $('.profile-page').scrollTop = y;
   wireRestore();
-  const form = $('.profile'), inp = form.elements.name;
-  const keep = async (name, avatar, msg) => {
-    try { await cloud.saveProfile(name, avatar); toast(msg); return true; } catch { toast('No se ha podido guardar. Comprueba la conexión.'); return false; }
-  };
-  inp.onchange = async () => {
-    const name = inp.value.trim(), now = cloud.user();
-    if (!name || name === now.name) { inp.value = now.name; return; }
-    if (!await keep(name, now.avatar, 'Nombre cambiado.')) inp.value = now.name;
-  };
-  form.onsubmit = (e) => { e.preventDefault(); inp.blur(); };
+}
+// Nada cambia hasta pulsar «Guardar cambios»: la foto encajada y el nombre van juntos.
+function openMe(me = { ...cloud.user() }) {
+  openSheet(`<div class="sheet-head"><h2>Editar perfil</h2><button class="round soft" data-act="close" aria-label="Cerrar sin guardar">${icon('close')}</button></div>
+    <form class="edit-form" novalidate><div class="edit-body">
+      <div class="me-photo">${face(me)}<div><label class="btn plain">${icon('camera')}Cambiar foto<input type="file" accept="image/*"></label>
+        ${me.avatar ? `<button type="button" class="btn plain">${icon('trash')}Quitar foto</button>` : ''}</div></div>
+      <label class="field"><span>Nombre</span><input name="name" maxlength="40" autocomplete="given-name" enterkeyhint="done" value="${esc(me.name)}"></label></div>
+      <div class="edit-foot"><button class="btn blue wide">Guardar cambios</button></div></form>`);
+  const form = $('.edit-form', sheet), ok = $('.edit-foot .btn', form), draft = (x) => ({ ...me, name: form.elements.name.value, ...x });
+  form.elements.name.oninput = () => { ok.disabled = !form.elements.name.value.trim(); };
+  form.elements.name.oninput();
+  const off = $('.me-photo button', form);
+  if (off) off.onclick = () => openMe(draft({ avatar: null }));
   $('input[type=file]', form).onchange = async (e) => {
     const file = e.target.files[0];
     if (!file) return;
     let pic;
     try { pic = await readPhoto(file); } catch { return toast('No se ha podido leer esa foto.'); } finally { e.target.value = ''; }
-    openCrop(pic, (src) => keep(cloud.user().name, src, 'Foto cambiada.'));
+    const now = draft();
+    openCrop(pic, (avatar) => openMe({ ...now, avatar }), () => openMe(now));
+  };
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    const now = draft();
+    if (!now.name.trim() || ok.disabled) return;
+    ok.disabled = true;
+    try { await cloud.saveProfile(now.name.trim(), now.avatar); toast('Perfil guardado.'); if (ok.isConnected) closeSheet(); }
+    catch { ok.disabled = false; toast('No se ha podido guardar. Comprueba la conexión.'); }
   };
 }
 
@@ -384,6 +395,25 @@ function reorder(t, day, ids) {
 /* ---------- Mapa ---------- */
 let map = null, meDot = null;
 function destroyMap() { map?.remove(); map = null; meDot = null; }
+const PIN = 56;
+// Cada foto va encima de su punto. Si dos se pisan se separan, y una línea une cada una con su sitio.
+function spreadPins(pins) {
+  const z = map.getZoom(), l = pins.map((p) => { const o = map.project(p.at, z); return { p, x: o.x, y: o.y - PIN / 2 - 12 }; });
+  for (let n = 0, hit = true; hit && n < 80; n++) {
+    hit = false;
+    for (let i = 0; i < l.length; i++) for (let j = i + 1; j < l.length; j++) {
+      const a = l[i], b = l[j], gap = Math.hypot(a.x - b.x, a.y - b.y), need = PIN + 4;
+      if (gap >= need - .5) continue;
+      hit = true;
+      const t = gap > .5 ? Math.atan2(b.y - a.y, b.x - a.x) : i * 2.4 + j, m = (need - gap) / 2;
+      a.x -= Math.cos(t) * m; a.y -= Math.sin(t) * m; b.x += Math.cos(t) * m; b.y += Math.sin(t) * m;
+    }
+  }
+  for (const { p, x, y } of l) {
+    const to = map.unproject([x, y], z);
+    p.pin.setLatLng(to); p.stem.setLatLngs([p.at, to]);
+  }
+}
 function renderMap(t) {
   $('.body').innerHTML = '<div id="map"></div><p class="map-note" hidden></p>';
   const list = stopsOf(t, ui.day), pts = list.filter(hasPos);
@@ -393,13 +423,19 @@ function renderMap(t) {
   map.attributionControl.setPrefix(false);
   const ll = pts.map((s) => [s.lat, s.lon]);
   if (ui.day !== null && ll.length > 1) L.polyline(ll, { color: '#1740D6', weight: 4, opacity: .75, dashArray: '1 9', lineCap: 'round' }).addTo(map);
+  const pins = [];
   list.forEach((s, i) => {
     if (!hasPos(s)) return;
-    const html = s.done ? icon('check') : ui.day === null ? icon('pin') : i + 1;
-    L.marker([s.lat, s.lon], { title: s.name, alt: s.name, icon: L.divIcon({ className: 'mk' + (s.done ? ' done' : ''), html: `<span>${html}</span>`, iconSize: [36, 36] }) })
-      .addTo(map).on('click', () => openStop(s.id));
+    const mark = s.done ? icon('check') : ui.day === null ? '' : i + 1;
+    const at = [s.lat, s.lon], look = { color: '#14203D', interactive: false };
+    pins.push({ at, stem: L.polyline([at, at], { ...look, weight: 2 }).addTo(map), dot: L.circleMarker(at, { ...look, radius: 5, weight: 2, color: '#fff', fillColor: '#14203D', fillOpacity: 1 }).addTo(map),
+      pin: L.marker(at, { title: s.name, alt: `${ui.day === null ? '' : i + 1 + '. '}${s.name}${s.done ? ', visitado' : ''}`, zIndexOffset: (list.length - i) * 100, icon: L.divIcon({ className: 'mk' + (s.done ? ' done' : ''), html: `<span>${photo(s.photo, s.kind, true)}</span>${mark ? `<b>${mark}</b>` : ''}`, iconSize: [PIN, PIN] }) })
+        .addTo(map).on('click', () => openStop(s.id)) });
   });
-  if (ll.length) map.fitBounds(ll, { padding: [50, 50], maxZoom: 16 });
+  const spread = () => spreadPins(pins);
+  map.on('zoomend', spread);
+  if (ll.length) map.fitBounds(ll, { paddingTopLeft: [48, 88], paddingBottomRight: [48, 40], maxZoom: 16 });
+  spread();
   if (!pts.length) { const n = $('.map-note'); n.hidden = false; n.textContent = 'Los sitios que añadas aparecerán aquí.'; }
   paintMe();
 }
@@ -407,7 +443,7 @@ function paintMe() {
   const p = geo.pos();
   if (!map || !p) return;
   if (meDot) meDot.setLatLng([p.lat, p.lon]);
-  else meDot = L.marker([p.lat, p.lon], { interactive: false, zIndexOffset: 1000, icon: L.divIcon({ className: 'me', iconSize: [20, 20] }) }).addTo(map);
+  else meDot = L.marker([p.lat, p.lon], { interactive: false, zIndexOffset: 5000, icon: L.divIcon({ className: 'me', iconSize: [20, 20] }) }).addTo(map);
 }
 
 /* ---------- Ficha de un sitio ---------- */
@@ -503,8 +539,8 @@ async function readPhoto(file) {
   } finally { URL.revokeObjectURL(url); }
 }
 // Encajar la foto en el círculo: un dedo la mueve, dos la acercan. Nunca deja huecos dentro.
-function openCrop(pic, save) {
-  openSheet(`<div class="sheet-head"><h2>Encaja tu foto</h2><button class="round soft" data-act="close" aria-label="Cerrar sin cambiar la foto">${icon('close')}</button></div>
+function openCrop(pic, use, back) {
+  openSheet(`<div class="sheet-head"><h2>Encaja tu foto</h2><button class="round soft" aria-label="Volver sin cambiar la foto">${icon('close')}</button></div>
     <div class="crop" tabindex="0" role="group" aria-label="Tu foto. Muévela con las flechas."><i></i></div>
     <p class="crop-tip">Muévela con el dedo y pellizca para acercarla.</p>
     <div class="crop-zoom"><button class="round soft" data-step="-12" aria-label="Alejar">${icon('minus')}</button><input type="range" min="0" max="100" step="any" value="0" aria-label="Zoom"><button class="round soft" data-step="12" aria-label="Acercar">${icon('plus')}</button></div>
@@ -559,15 +595,15 @@ function openCrop(pic, save) {
     const k = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
     if (k) { e.preventDefault(); x -= k[0] * 10 / s; y -= k[1] * 10 / s; draw(); }
   };
-  ok.onclick = async () => {
+  $('.sheet-head .round', sheet).onclick = back;
+  ok.onclick = () => {
     const c = document.createElement('canvas'), n = d / s, g = c.getContext('2d');
     c.width = c.height = 288;
     g.imageSmoothingQuality = 'high';
     g.drawImage(pic, x - n / 2, y - n / 2, n, n, 0, 0, 288, 288);
     let src;
     for (let q = 0.85; q > 0.2; q -= 0.1) { src = c.toDataURL('image/jpeg', q); if (src.length < 58000) break; }
-    ok.disabled = true;
-    if (await save(src)) { if (ok.isConnected) closeSheet(); } else ok.disabled = false; // si falla, el encaje no se pierde
+    use(src);
   };
 }
 async function shrink(file) {
@@ -947,7 +983,7 @@ const acts = {
     openSheet(`<div class="sheet-head"><h2>¿A qué viaje?</h2><button class="round soft" data-act="close" aria-label="Cerrar">${icon('close')}</button></div>
       <div class="menu">${l.map((t) => `<button data-act="share" data-id="${t.id}">${icon('pin')}${esc(t.name)}, ${fmtRange(t.from, t.to)}</button>`).join('')}</div>`);
   },
-  'no-photo': async () => { try { await cloud.saveProfile(cloud.user().name, null); renderProfile(); } catch { toast('No se ha podido quitar. Comprueba la conexión.'); } },
+  'edit-me': () => openMe(),
   'backup-all': () => backup(state.trips, 'mis-viajes'),
   'trip-menu': () => openSheet(`<div class="menu">
       <button data-act="edit-trip">${icon('calendar')}Cambiar nombre o fechas</button>
@@ -1112,8 +1148,8 @@ async function boot() {
     }
   };
   cloud.setHooks({
-    busy: () => sheet.open || ui.sorting || !!$('.profile input:focus'),
-    changed: () => { if (!sheet.open && !ui.sorting && !$('.profile input:focus') && !joinToken() && !$('.auth')) route(); announce(); },
+    busy: () => sheet.open || ui.sorting,
+    changed: () => { if (!sheet.open && !ui.sorting && !joinToken() && !$('.auth')) route(); announce(); },
     status: (s) => { if (s === 'fuera' && cloudState !== 'fuera') { toast('Tu sesión ha caducado.', { label: 'Entrar', run: () => { authMode = 'in'; openAuth(); } }); if (!ui.id && !sheet.open) route(); } cloudState = s; },
   });
   route();

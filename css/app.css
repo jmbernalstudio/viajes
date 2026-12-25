@@ -153,8 +153,13 @@ time { font-weight: 800; font-variant-numeric: tabular-nums; margin-right: 8px; 
 /* Mapa */
 #map { flex: 1; z-index: 0; background: var(--mist); font-family: inherit; }
 .mk { background: none; }
-.mk span { width: 40px; height: 40px; display: grid; place-items: center; border-radius: 50%; background: var(--blue); color: #fff; border: 3px solid #fff; font-weight: 800;  }
-.mk.done span { background: var(--yellow); color: var(--on-yellow); }
+.mk { font-size: 1rem; }
+.mk > span { display: block; width: 56px; height: 56px; border-radius: 50%; overflow: hidden; border: 3px solid #fff; background: var(--mist); box-shadow: 0 2px 8px rgb(8 16 52 / .35); }
+.mk .nophoto { width: 100%; height: 100%; border: 0; box-shadow: none; }
+.mk b { position: absolute; right: -4px; bottom: -4px; min-width: 24px; height: 24px; padding: 0 4px; display: grid; place-items: center; border-radius: 12px; border: 2px solid #fff; background: var(--blue); color: #fff; font-weight: 800; }
+.mk b .i { width: 16px; height: 16px; }
+.mk.done img { filter: grayscale(1); opacity: .7; }
+.mk.done b { background: var(--yellow); color: var(--on-yellow); }
 .me { background: #0B8F5A; border: 3px solid #fff; border-radius: 50%; box-shadow: 0 0 0 7px rgb(11 143 90 / .25); }
 .map-note { position: absolute; left: 24px; right: 24px; top: 16px; padding: 16px 16px; border-radius: 16px; background: var(--paper); font-weight: 600; }
 
@@ -327,27 +332,14 @@ time .i { width: 1em; height: 1em; }
 .face img { width: 100%; height: 100%; object-fit: cover; }
 .me-btn { flex: none; display: block; color: #fff; text-decoration: none; }
 .me-btn .face { width: 48px; height: 48px; font-size: var(--t2); }
-.profile { display: flex; align-items: center; gap: 16px; padding: 4px 0 16px; }
-.profile > div { flex: 1; min-width: 0; }
-.profile label { min-height: 0; }
-.me-photo .face { width: 96px; height: 96px; font-size: var(--t3); }
-.me-photo > i { position: absolute; right: -4px; bottom: -4px; width: 32px; height: 32px; display: grid; place-items: center; border-radius: 50%; background: var(--blue); color: #fff; border: 3px solid var(--paper);  }
-.me-name { gap: 8px; }
-.me-name input[name] { position: static; opacity: 1; flex: 1; min-width: 0; width: 100%; height: 48px; padding: 0; border: 0; border-radius: 0; background: none; font-size: var(--t2); font-weight: 800; -webkit-appearance: none; appearance: none; }
-.me-name input[name]:focus { outline: none; border-color: var(--link); }
-.me-name .i { color: var(--link); }
-.profile p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
-.profile label { position: relative; display: flex; align-items: center; cursor: pointer; }
-.profile p { color: var(--soft); margin-top: 8px; }
 .profile-page { height: var(--h); overflow-y: auto; overscroll-behavior: contain; background: var(--paper); padding: calc(var(--top) + 8px) 24px 24px; display: flex; flex-direction: column; }
 .profile-page > * { flex: none; }
 .profile-page .back { background: none; color: var(--ink); margin: 0 0 4px -16px; font-size: var(--t2); }
 .profile-page h2 { margin-top: 24px; font-size: var(--t2); font-weight: 800; }
 .profile-page ul { list-style: none; margin: 4px 0 0; padding: 0 0 16px; border-bottom: 1px solid var(--line); }
 .profile-page .menu { padding: 8px 0 0; }
-.me-photo .face { width: 96px; height: 96px; }
 .invite { width: 100%; color: var(--link); }
 .invite .face { background: var(--mist); color: var(--link); }
 .crewed .trip { height: 304px; }
@@ -383,7 +375,7 @@ time .i { width: 1em; height: 1em; }
 
 /* Ajustes del sistema */
 small, .i { flex: none; }
-.day b, .num, .mk span, .face, .round > i { line-height: 1; }
+.day b, .num, .mk b, .face, .round > i { line-height: 1; }
 .nophoto .i { width: 24px; height: 24px; }
 .stop.big .nophoto .i, .hero .nophoto .i { width: 40px; height: 40px; }
 time .i, .wx .i, .leg .i, .me-photo > i .i, .crew .add .i { width: 16px; height: 16px; }
@@ -399,6 +391,18 @@ time .i, .wx .i, .leg .i, .me-photo > i .i, .crew .add .i { width: 16px; height:
 .part > header { margin-bottom: 8px; }
 .round > i { line-height: 24px; padding: 0 4px; }
 .crop-zoom { padding: 16px 24px 0; }
-.profile p { margin-top: -8px; }
 @media (max-width: 359px) { .bar { padding: 16px; } .bar .btn, .seg button { padding: 0 8px; } .seg button { gap: 4px; } }
 .top-title { flex-wrap: wrap; gap: 0 16px; }
+
+/* Mi perfil: tarjeta y edición */
+.profile { display: flex; align-items: center; gap: 16px; padding: 16px; border-radius: 24px; background: var(--mist); }
+.profile .face, .me-photo .face { width: 64px; height: 64px; font-size: var(--t2); }
+.profile > div { flex: 1; min-width: 0; }
+.profile strong { display: block; font-size: var(--t2); line-height: 1.3334; font-weight: 800; letter-spacing: -.02em; }
+.profile p { color: var(--soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.profile .btn { flex: none; background: var(--paper); }
+.me-photo { display: flex; align-items: center; gap: 16px; }
+.me-photo .face { width: 104px; height: 104px; font-size: var(--t3); }
+.me-photo > div { flex: 1; display: grid; gap: 8px; }
+.me-photo label { position: relative; cursor: pointer; }
+.edit-body .field { margin-top: 8px; }
