@@ -468,3 +468,13 @@ time .i, .wx .i, .leg .i, .me-photo > i .i { width: 16px; height: 16px; }
 .cities button span { flex: 1; min-width: 0; }
 .round > i { display: grid; place-items: center; }
 .round > i .i { margin: 0; }
+
+/* Cómo ir de un sitio a otro */
+.leg > span, .way > span { flex: 1; min-width: 0; }
+.leg small, .way small { display: block; }
+.leg small b, .way small b { font-weight: 600; color: var(--ink); }
+.pause .way small b { color: inherit; }
+.leg .i, .way .i { align-self: flex-start; width: 24px; height: 24px; }
+.way { display: flex; gap: 8px; color: var(--soft); }
+.big-in .way { margin-top: 16px; }
+.pause .way { padding-left: 0; color: inherit; font-weight: 400; }

@@ -1,0 +1,46 @@
+// Qué transporte coger entre dos sitios, con los horarios reales de cada ciudad.
+// Los datos son de Transitous (transitous.org), un servicio gratuito de voluntarios: se pregunta poco y se guarda.
+const KEY = 'viajes-rutas', WEEK = 6048e5;
+let memo = {};
+try { memo = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* sin memoria se vuelve a preguntar */ }
+const keep = () => {
+  memo = Object.fromEntries(Object.entries(memo).filter(([, v]) => Date.now() - v.at < WEEK).slice(-150));
+  try { localStorage.setItem(KEY, JSON.stringify(memo)); } catch { /* lleno: no pasa nada */ }
+};
+const COLOR = { azul: 'azul', amarela: 'amarillo', verde: 'verde', vermelha: 'rojo' };
+const KIND = { SUBWAY: 'metro', TRAM: 'tranvía', BUS: 'bus', FERRY: 'barco', FUNICULAR: 'funicular', CABLE_CAR: 'teleférico', AERIAL_LIFT: 'teleférico' };
+const kind = (m) => KIND[m] || (/RAIL|SUBURBAN/.test(m) ? 'tren' : m === 'COACH' ? 'autocar' : 'transporte');
+const line = (l) => {
+  const k = kind(l.mode), color = COLOR[(l.routeLongName || '').toLowerCase()];
+  return color && k === 'metro' ? `metro ${color}` : k === 'tren' ? 'tren' : `${k} ${l.routeShortName || l.displayName || ''}`.trim();
+};
+const place = (s) => s.name.replace(/\s*\/\s*/g, '-').replace(/\s*\(Metro\)/, '');
+
+export const keyOf = (a, b, day, part) => [a.lat, a.lon, b.lat, b.lon].map((n) => n.toFixed(4)).join(',') + `|${day}|${part}`;
+export const known = (k) => memo[k]?.r;
+
+// El trayecto más corto, contando que cada transbordo cansa como 6 minutos más.
+export function pick(d) {
+  const best = (d.itineraries || []).map((i) => ({ i, c: i.duration + 360 * (i.transfers || 0) })).sort((x, y) => x.c - y.c)[0]?.i;
+  if (!best) return null;
+  const rides = best.legs.filter((l) => l.mode !== 'WALK');
+  return { min: Math.round(best.duration / 60), kinds: [...new Set(rides.map((l) => kind(l.mode)))], rides: rides.map((l) => ({ line: line(l), from: place(l.from), to: place(l.to) })) };
+}
+
+const tried = new Map();
+let queue = Promise.resolve();
+export function find(k, when) {
+  if (memo[k] || Date.now() - (tried.get(k) || 0) < 6e5) return Promise.resolve(memo[k]?.r || null);
+  tried.set(k, Date.now());
+  const run = async () => {
+    const [p] = k.split('|'), [a, b, c, d] = p.split(',');
+    const q = new URLSearchParams({ fromPlace: `${a},${b}`, toPlace: `${c},${d}`, time: new Date(when).toISOString(), numItineraries: 4 });
+    const r = await fetch(`https://api.transitous.org/api/v5/plan?${q}`, { signal: AbortSignal.timeout?.(12000) });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const way = pick(await r.json());
+    if (way) { memo[k] = { r: way, at: Date.now() }; keep(); }
+    await new Promise((ok) => setTimeout(ok, 250));
+    return way;
+  };
+  return (queue = queue.then(run, run).catch(() => null));
+}

@@ -2,8 +2,9 @@ import * as upright from './upright.js';
 import * as cloud from './cloud.js';
 import { icon } from './icons.js';
 import * as api from './api.js';
+import * as ways from './ways.js';
 import * as geo from './geo.js';
-import { sunset, clock, ics } from './time.js';
+import { sunset, clock, ics, instant } from './time.js';
 import { state, load, save, trip, parseBackup, onSaveError, isStale, onSave } from './store.js';
 import { uid, esc, norm, today, addDays, daysOf, diffDays, fmtLong, fmtShort, fmtWeekday, fmtDay, fmtMonth, fmtRange, cap, dist, hasPos, fmtDist, fmtWalk, wayOf, wayText, wayInfo, nearestOrder } from './util.js';
 
@@ -102,7 +103,7 @@ const distText = (p) => {
   const { at, from } = originOf(p);
   if (!at) return { d: '', w: '' };
   const m = dist(at, p);
-  return { d: fmtDist(m), w: from ? wayText(m) + (wayOf(m) === 'walk' ? `, unos ${wayInfo(m).split('unos ')[1]}` : '') : fmtWalk(m), from };
+  return { d: fmtDist(m), w: from ? '' : fmtWalk(m), from };
 };
 // Las distancias se refrescan solas sin volver a pintar la pantalla.
 function paintDistances() {
@@ -191,7 +192,7 @@ const options = () => {
     ${state.trash?.length ? `<button data-act="untrash">${icon('tray')}Recuperar viajes quitados</button>` : ''}
     ${u ? `<button data-act="sign-out">${icon('leave')}Cerrar sesión</button>` : ''}
     <p>${u ? { ok: 'Todo guardado en tu cuenta.', red: 'Sin conexión. Los cambios se subirán al recuperarla.', error: 'No se ha podido guardar en tu cuenta. Se reintentará solo.' }[cloudState] || 'Guardando en tu cuenta…' : 'Tus viajes se guardan solo en este móvil. Si borras la app, se borran con ella.'}
-    Datos de Wikipedia, OpenStreetMap y Open-Meteo.</p>`;
+    Datos de Wikipedia, OpenStreetMap, Open-Meteo y Transitous.</p>`;
 };
 const wireRestore = () => { $('[data-restore]').onchange = (e) => e.target.files[0] && restore(e.target.files[0]); };
 // Toda la gente con la que se comparte algún viaje, sin repetir.
@@ -312,11 +313,29 @@ function dayHead(t) {
 }
 
 const WAY = { walk: 'walk', transit: 'train', car: 'car' };
-const homeLeg = (t, s, label) => {
-  if (!t.home || !hasPos(s)) return '';
-  const m = dist(t.home, s);
-  return `<p class="leg">${icon(WAY[wayOf(m)])}<span>${label}, ${wayText(m)}: ${wayInfo(m)}</span></p>`;
+// Una línea «cómo ir de aquí a allí». Sale al momento con lo que se sabe y se completa al llegar los horarios.
+const wayLine = (a, b, label, tag = 'p', cls = 'leg') => {
+  const part = [a, b].some((x) => x.day && partOf(x) === 't') ? 't' : 'm', k = ways.keyOf(a, b, ui.day, part), m = dist(a, b);
+  return `<${tag} class="${cls}" ${wayOf(m) === 'transit' ? `data-way="${k}" data-m="${Math.round(m)}" data-label="${label}"` : ''}>${wayHtml(m, label, ways.known(k))}</${tag}>`;
 };
+function wayHtml(m, label, r) {
+  const say = (x) => (label ? `${label}, ${x}` : cap(x));
+  if (wayOf(m) !== 'transit' || !r) return `${icon(WAY[wayOf(m)])}<span>${say(wayText(m))}: ${wayInfo(m)}</span>`;
+  if (!r.rides.length) return `${icon('walk')}<span>${say('andando')}: ${fmtDist(m)}, unos ${r.min} min</span>`;
+  const kinds = r.kinds.length > 1 ? `${r.kinds.slice(0, -1).join(', ')} y ${r.kinds.at(-1)}` : r.kinds[0];
+  return `${icon('train')}<span>${say('en ' + kinds)}: ${fmtDist(m)}, unos ${r.min} min${r.rides.map((x) => `<small><b>${esc(cap(x.line))}</b> de ${esc(x.from)} a ${esc(x.to)}</small>`).join('')}</span>`;
+}
+function loadWays(t) {
+  const day = ui.day < today() ? today() : ui.day, tz = tzOf(t, ui.day);
+  if (!ui.day || !tz) return;
+  for (const k of new Set([...document.querySelectorAll('[data-way]')].map((e) => e.dataset.way))) {
+    if (ways.known(k)) continue;
+    ways.find(k, instant(day, k.endsWith('t') ? '16:00' : '10:00', tz)).then((r) => {
+      if (r) document.querySelectorAll(`[data-way="${k}"]`).forEach((e) => { e.innerHTML = wayHtml(+e.dataset.m, e.dataset.label, r); });
+    });
+  }
+}
+const homeLeg = (t, s, label, back) => (t.home && hasPos(s) ? (back ? wayLine(s, t.home, label) : wayLine(t.home, s, label)) : '');
 function geoRow() {
   if (cur().home) return '';
   const s = geo.geoStatus();
@@ -352,14 +371,15 @@ function renderList(t) {
           <div class="big-in"><h3>${time}${esc(s.name)}</h3>
             <div class="big-row"><p class="far" data-dist="${s.id}" data-fmt="big"></p>
             ${hasPos(s) ? `<a class="btn blue" href="${dirs(s)}" target="_blank" rel="noopener">${icon('nav')}Cómo llegar</a>` : ''}</div>
+            ${ui.day !== null && t.home && hasPos(s) && originOf(s).at ? wayLine(originOf(s).at, s, '', 'p', 'way') : ''}
           </div></article>`
       : `<article class="stop ${s.done ? 'done' : ''}">
           <button class="open" data-act="open" data-id="${s.id}"><span class="ph">${photo(s.photo, s.kind, true)}${num}</span>
             <span class="txt"><strong>${time}${esc(s.name)}</strong><span data-dist="${s.id}"></span></span></button>
           ${check}</article>`;
     const cut = nx && ui.day !== null && partOf(s) !== partOf(nx);
-    const out = ui.day !== null && !i && s.id !== nextId ? homeLeg(t, s, 'Desde casa') : '', back = ui.day !== null && !nx ? homeLeg(t, s, 'Vuelta a casa') : '';
-    return `<li>${out}${inner}${back}${cut || (t.home && nx?.id === nextId) ? '' : leg !== null ? `<p class="leg">${icon(WAY[wayOf(leg)])}<span>${cap(wayText(leg))}: ${wayInfo(leg)}</span></p>` : ''}</li>`;
+    const out = ui.day !== null && !i && s.id !== nextId ? homeLeg(t, s, 'Desde casa') : '', back = ui.day !== null && !nx ? homeLeg(t, s, 'Vuelta a casa', true) : '';
+    return `<li>${out}${inner}${back}${cut || (t.home && nx?.id === nextId) ? '' : leg !== null ? wayLine(s, nx, '') : ''}</li>`;
   };
   const block = (p) => {
     const l = list.filter((s) => partOf(s) === p), name = p === 'm' ? 'Mañana' : 'Tarde';
@@ -369,12 +389,13 @@ function renderList(t) {
   const lastM = list.filter((s) => partOf(s) === 'm').at(-1), firstT = list.find((s) => partOf(s) === 't');
   const gap = lastM && firstT && hasPos(lastM) && hasPos(firstT) ? dist(lastM, firstT) : null;
   const rows = ui.day === null ? `<ol class="stops">${list.map(rowOf).join('')}</ol>`
-    : `${block('m')}<p class="pause">${icon('food')}<span>Almuerzo y descanso</span>${gap !== null ? `<small>Hasta lo siguiente, ${wayText(gap)}: ${wayInfo(gap)}</small>` : ''}</p>${block('t')}`;
+    : `${block('m')}<p class="pause">${icon('food')}<span>Almuerzo y descanso</span>${gap !== null ? wayLine(lastM, firstT, 'Hasta lo siguiente', 'small', 'way') : ''}</p>${block('t')}`;
   body.innerHTML = `<div class="scroll">${dayHead(t)}${geoRow()}
     ${rows}
     ${list.length > 1 || ui.day !== null ? `<div class="tools"><button class="btn plain" data-act="sort">${icon('sort')}Cambiar el orden</button>
       ${ui.day !== null && list.filter((s) => hasPos(s) && !s.done).length > 2 ? `<button class="btn plain" data-act="nearest">${icon('route')}Ordenar por cercanía</button>` : ''}</div>` : ''}
   </div>`;
+  loadWays(t);
   paintDistances();
 }
 const dirs = (s) => `https://maps.apple.com/?daddr=${s.lat},${s.lon}${(geo.pos() || cur()?.home) && dist(geo.pos() || cur().home, s) < 3000 ? '&dirflg=w' : ''}`;

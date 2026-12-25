@@ -21,6 +21,7 @@ y abrir http://localhost:8000
 | Archivo | Qué hace |
 | --- | --- |
 | `js/app.js` | Pantallas y acciones |
+| `js/ways.js` | Qué transporte coger entre dos sitios |
 | `js/api.js` | Wikipedia, OpenStreetMap y Open-Meteo |
 | `js/store.js` | Guardado en el móvil, por duplicado, y copias |
 | `js/cloud.js` | Cuenta, sincronización y viajes compartidos |
@@ -35,6 +36,7 @@ y abrir http://localhost:8000
 
 - Fotos, textos y coordenadas: Wikipedia y Wikimedia Commons
 - Restaurantes, hoteles, direcciones y mapa: © colaboradores de OpenStreetMap
+- Metro, bus y tranvía entre sitios: [Transitous](https://transitous.org/sources) (gratis, voluntarios, sin ánimo de lucro)
 - Ciudades y tiempo: Open-Meteo (gratis para uso no comercial)
 
 Ninguna necesita clave. Si la app crece o se cobra por ella, habrá que contratar mapas, buscador y tiempo, porque estos servicios gratuitos limitan el uso.
