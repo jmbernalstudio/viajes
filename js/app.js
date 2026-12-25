@@ -172,9 +172,9 @@ function mates() {
 }
 function renderProfile() {
   const u = cloud.user(), people = mates(), y = $('.profile-page')?.scrollTop;
-  document.title = 'Tu perfil';
+  document.title = 'Mi perfil';
   app.innerHTML = `<div class="profile-page">
-    <a class="round back" href="#/" aria-label="Volver a mis viajes">${icon('back')}</a>
+    <header class="page-top"><a class="round back" href="#/" aria-label="Volver a mis viajes">${icon('back')}</a><h1>Mi perfil</h1></header>
     <form class="profile"><label class="me-photo" aria-label="Cambiar tu foto">${face(u)}<i>${icon('camera')}</i><input type="file" accept="image/*"></label>
       <div><label class="me-name"><span class="sr">Tu nombre</span><input name="name" maxlength="40" autocomplete="given-name" enterkeyhint="done" value="${esc(u.name)}">${icon('pencil')}</label><p>${esc(u.email)}</p></div></form>
     <h2>Viajas con</h2>
@@ -299,7 +299,7 @@ function renderList(t) {
   };
   const block = (p) => {
     const l = list.filter((s) => partOf(s) === p), name = p === 'm' ? 'Mañana' : 'Tarde';
-    return `<section class="part"><header><h3>${name}</h3><button data-act="add" data-part="${p}" aria-label="Añadir a la ${name.toLowerCase()}">${icon('plus')}Añadir</button></header>
+    return `<section class="part"><header><h3>${name}</h3><button class="btn plain" data-act="add" data-part="${p}" aria-label="Añadir a la ${name.toLowerCase()}">${icon('plus')}Añadir</button></header>
       ${l.length ? `<ol class="stops">${l.map(rowOf).join('')}</ol>` : `<p class="muted">Nada por la ${name.toLowerCase()}.</p>`}</section>`;
   };
   const lastM = list.filter((s) => partOf(s) === 'm').at(-1), firstT = list.find((s) => partOf(s) === 't');
@@ -431,7 +431,7 @@ function openStop(id) {
     <label class="field"><span>Hora de la entrada o reserva</span><input type="time" data-set="time" value="${esc(s.time)}"></label>
     <div class="alarm"></div>
     <label class="field"><span>Notas</span><textarea rows="3" data-set="note" placeholder="Reserva, precio, qué pedir…">${esc(s.note)}</textarea></label>
-    <button class="btn danger" data-act="remove" data-id="${s.id}">${icon('trash')}Quitar del viaje</button>
+    <button class="btn plain danger" data-act="remove" data-id="${s.id}">${icon('trash')}Quitar del viaje</button>
   </div>`, true);
   paintDistances();
   sheet.querySelectorAll('[data-set]').forEach((el) => { el.oninput = () => { s[el.dataset.set] = el.value; if (el.dataset.set === 'time') { onTime(t, s); paintAlarm(t, s); } save(); }; });
@@ -592,7 +592,7 @@ const authForm = () => {
     ${up ? '<p class="hint">Mínimo 8 caracteres. Guárdala en el móvil: como no enviamos correos, no se puede recuperar.</p>' : ''}
     <p class="auth-error" role="alert"></p>
     <button class="btn blue wide">${up ? 'Crear cuenta' : 'Entrar'}</button>
-    <button type="button" class="btn link" data-act="auth-mode" data-mode="${up ? 'in' : 'up'}">${up ? 'Ya tengo cuenta' : 'Crear una cuenta nueva'}</button>
+    <button type="button" class="btn plain" data-act="auth-mode" data-mode="${up ? 'in' : 'up'}">${up ? 'Ya tengo cuenta' : 'Crear una cuenta nueva'}</button>
   </form>`;
 };
 function renderAuth(intro) {
@@ -600,7 +600,7 @@ function renderAuth(intro) {
   app.innerHTML = `<div class="home gate"><main class="home-list">
     <h1>${intro ? esc(intro.title) : 'Viajes'}</h1><p>${intro ? esc(intro.text) : 'Entra con tu correo y tendrás tus viajes guardados, abras la app desde donde la abras.'}</p>
     <div class="card">${authForm()}</div>
-    ${intro ? '' : '<button class="btn link light" data-act="guest">Seguir sin cuenta</button>'}</main></div>`;
+    ${intro ? '' : '<button class="btn plain" data-act="guest">Seguir sin cuenta</button>'}</main></div>`;
   wireAuth();
 }
 function openAuth(text) {
@@ -660,7 +660,7 @@ const joinToken = () => location.hash.match(/^#\/u\/([0-9a-f-]{36})$/)?.[1];
 async function renderJoin() {
   ui.id = null; destroyMap();
   if (!cloud.user()) return renderAuth({ title: 'Te han invitado a un viaje', text: 'Entra o crea tu cuenta y pide que te dejen entrar.' });
-  const page = (h, p, btn = '') => { app.innerHTML = `<div class="home gate"><main class="home-list"><h1>${h}</h1><p>${p}</p>${btn}<a class="btn link light" href="#/">Ir a mis viajes</a></main></div>`; };
+  const page = (h, p, btn = '') => { app.innerHTML = `<div class="home gate"><main class="home-list"><h1>${h}</h1><p>${p}</p>${btn}<a class="btn plain" href="#/">Ir a mis viajes</a></main></div>`; };
   page('Un momento…', 'Buscando el viaje.');
   let v;
   try { v = await cloud.peek(joinToken()); } catch { return page('Sin conexión', 'No he podido mirar el enlace. Ábrelo otra vez en un momento.'); }
