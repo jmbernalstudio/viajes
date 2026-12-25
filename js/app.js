@@ -4,6 +4,7 @@ import { icon } from './icons.js';
 import * as api from './api.js';
 import * as ways from './ways.js';
 import { fareOf, best, euro } from './fares.js';
+import { parkingOf, payDays } from './parking.js';
 import * as geo from './geo.js';
 import { sunset, clock, ics, instant } from './time.js';
 import { state, load, save, trip, parseBackup, onSaveError, isStale, onSave } from './store.js';
@@ -315,8 +316,8 @@ function dayHead(t) {
 
 const WAY = { walk: 'walk', transit: 'train', car: 'car' };
 // Una línea «cómo ir de aquí a allí». Sale al momento con lo que se sabe y se completa al llegar los horarios.
-const wayLine = (a, b, label, tag = 'p', cls = 'leg') => {
-  const part = [a, b].some((x) => x.day && partOf(x) === 't') ? 't' : 'm', k = ways.keyOf(a, b, ui.day, part), m = dist(a, b);
+const wayLine = (a, b, label, tag = 'p', cls = 'leg', day = ui.day) => {
+  const part = [a, b].some((x) => x.day && partOf(x) === 't') ? 't' : 'm', k = ways.keyOf(a, b, day, part), m = dist(a, b);
   return `<${tag} class="${cls}" ${wayOf(m) === 'transit' ? `data-way="${k}" data-m="${Math.round(m)}" data-label="${label}"` : ''}>${wayHtml(m, label, ways.known(k))}</${tag}>`;
 };
 function wayHtml(m, label, r) {
@@ -336,7 +337,7 @@ function lineTag(name) {
 function openFares() {
   const t = cur(), c = fareOf(cityOf(t));
   if (!c) return;
-  const n = [...document.querySelectorAll('[data-way]')].filter((e) => ways.known(e.dataset.way)?.rides.length !== 0).length, b = best(c, n), two = goers(t).length;
+  const n = [...document.querySelectorAll('.body [data-way]')].filter((e) => ways.known(e.dataset.way)?.rides.length !== 0).length, b = best(c, n), two = goers(t).length;
   const item = (h, p) => `<h3>${h}</h3><p>${p}</p>`;
   openSheet(`<div class="sheet-head"><h2>Billetes de transporte</h2><button class="round soft" data-act="close" aria-label="Cerrar">${icon('close')}</button></div>
     <div class="sheet-body fares">
@@ -351,9 +352,9 @@ function openFares() {
       <p class="hint">Precios comprobados en ${c.checked}.</p>
     </div>`);
 }
-function loadWays(t) {
-  const day = ui.day < today() ? today() : ui.day, tz = tzOf(t, ui.day);
-  if (!ui.day || !tz) return;
+function loadWays(t, on = ui.day) {
+  const day = on < today() ? today() : on, tz = tzOf(t, on);
+  if (!on || !tz) return;
   for (const k of new Set([...document.querySelectorAll('[data-way]')].map((e) => e.dataset.way))) {
     if (ways.known(k)) continue;
     ways.find(k, instant(day, k.endsWith('t') ? '16:00' : '10:00', tz)).then((r) => {
@@ -975,6 +976,8 @@ function openHome(change) {
   if (h && !change) {
     openSheet(`${head('Tu casa en el viaje')}<div class="confirm"><p class="home-at"><strong>${esc(h.name)}</strong>${h.desc ? `<span>${esc(h.desc)}</span>` : ''}</p>
       <a class="btn blue wide" href="${dirs(h)}" target="_blank" rel="noopener">${icon('nav')}Cómo llegar</a>
+      ${parkingOf(h) ? `<button class="btn plain wide" data-act="parking">${icon('parking')}Dónde aparcar</button>`
+        : `<a class="btn plain wide" href="https://maps.apple.com/?q=aparcamiento&sll=${h.lat},${h.lon}" target="_blank" rel="noopener">${icon('parking')}Aparcamientos cerca</a>`}
       <button class="btn plain wide" data-h="change">Cambiar de sitio</button><button class="btn plain wide danger" data-h="off">Quitar</button></div>`);
     $('[data-h=change]', sheet).onclick = () => openHome(true);
     $('[data-h=off]', sheet).onclick = () => { t.home = null; save(); closeSheet(); toast('Casa quitada.', { label: 'Deshacer', run: () => { t.home = h; save(); route(); } }); };
@@ -1014,6 +1017,26 @@ function openHome(change) {
     if (!navigator.geolocation) return no();
     navigator.geolocation.getCurrentPosition((p) => { if (b.isConnected) put({ name: 'Tu casa', desc: '', lat: p.coords.latitude, lon: p.coords.longitude }, 'Casa guardada.'); }, no, { enableHighAccuracy: true, timeout: 15000 });
   };
+}
+// Dónde dejar el coche: llevarlo desde la casa, volver en transporte y recogerlo al final.
+function openParking() {
+  const t = cur(), h = t.home, c = h && parkingOf(h);
+  if (!c) return;
+  const p = c.main, day = ui.day || t.from, days = daysOf(t), pay = payDays(p, days), drive = (x) => `https://maps.apple.com/?daddr=${x.lat},${x.lon}&dirflg=d`;
+  openSheet(`<div class="sheet-head"><button class="round soft" data-act="home" aria-label="Volver a tu casa">${icon('back')}</button><h2>Dónde aparcar</h2><button class="round soft" data-act="close" aria-label="Cerrar">${icon('close')}</button></div>
+    <div class="edit-form"><div class="edit-body park">
+      <p class="home-at"><strong>${esc(p.name)}</strong><span>${esc(p.desc)}</span></p>
+      <div class="fare-day"><span>${fmtRange(t.from, t.to)}</span><strong>${pay.length ? euro(pay.length * p.max) : 'Gratis'}</strong>
+        <p>${pay.length ? `Como mucho ${euro(p.max)} al día. Pagas ${pay.length === 1 ? 'un día' : `${pay.length} días`}: ${pay.map((d) => fmtLong(d).split(',')[0] + ' ' + +d.slice(8)).join(', ').replace(/, ([^,]*)$/, ' y $1')}. ` : ''}${p.hours}</p></div>
+      <section><h3>1. Lleva el coche</h3><p class="way">${icon('car')}<span>${fmtDist(dist(h, p) * 1.3)} en coche desde la casa. Deja antes las maletas.</span></p></section>
+      <section><h3>2. Vuelve a la casa</h3>${wayLine(p, h, '', 'p', 'way', day)}</section>
+      <section><h3>3. El último día, ve a por el coche</h3>${wayLine(h, p, '', 'p', 'way', t.to)}</section>
+      <section><h3>Si está lleno</h3><p>${esc(c.spare.desc)}</p><a class="btn plain wide" href="${drive(c.spare)}" target="_blank" rel="noopener">${icon('nav')}Ir a Universidade</a></section>
+      <p class="hint">No dejes nada a la vista dentro del coche. Precios comprobados en ${c.checked}. <a href="${c.url}" target="_blank" rel="noopener">Ver la web oficial</a></p>
+    </div>
+    <div class="edit-foot"><a class="btn blue wide" href="${drive(p)}" target="_blank" rel="noopener">${icon('nav')}Llevar el coche</a></div></div>`, true);
+  loadWays(t, day);
+  if (t.to !== day) loadWays(t, t.to);
 }
 function openTown(back) {
   const t = cur(), day = ui.day, now = cityOf(t);
@@ -1183,6 +1206,7 @@ const acts = {
   open: (b) => openStop(b.dataset.id),
   home: () => openHome(),
   fares: () => openFares(),
+  parking: () => openParking(),
   geo: () => { state.geo = true; save(); geo.retry(); },
   sort: () => { hideToast(); ui.sorting = true; renderTrip(); },
   'sort-end': () => { ui.sorting = false; renderTrip(); },
