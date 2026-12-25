@@ -10,6 +10,7 @@ const f = (opts) => { const x = new Intl.DateTimeFormat('es-ES', { ...opts, time
 export const fmtLong = f({ weekday: 'long', day: 'numeric', month: 'long' });
 export const fmtShort = f({ weekday: 'short', day: 'numeric' });
 export const fmtWeekday = f({ weekday: 'short' });
+export const fmtDay = f({ day: 'numeric', month: 'short' });
 export const fmtMonth = f({ month: 'long', year: 'numeric' });
 const fmtDM = f({ day: 'numeric', month: 'short' });
 const fmtDMY = f({ day: 'numeric', month: 'short', year: 'numeric' });

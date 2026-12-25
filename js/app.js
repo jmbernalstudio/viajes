@@ -5,7 +5,7 @@ import * as api from './api.js';
 import * as geo from './geo.js';
 import { sunset, clock, ics } from './time.js';
 import { state, load, save, trip, parseBackup, onSaveError, isStale, onSave } from './store.js';
-import { uid, esc, norm, today, addDays, daysOf, diffDays, fmtLong, fmtShort, fmtWeekday, fmtMonth, fmtRange, cap, dist, hasPos, fmtDist, fmtWalk, nearestOrder } from './util.js';
+import { uid, esc, norm, today, addDays, daysOf, diffDays, fmtLong, fmtShort, fmtWeekday, fmtDay, fmtMonth, fmtRange, cap, dist, hasPos, fmtDist, fmtWalk, nearestOrder } from './util.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const app = $('#app'), sheet = $('#sheet'), toastEl = $('#toast');
@@ -254,11 +254,13 @@ function renderTrip() {
         <button class="round" data-act="trip-menu" aria-label="Opciones del viaje">${icon('more')}</button></div>
       <div class="top-title"><h1>${esc(t.name)}</h1><p>${fmtRange(t.from, t.to)}</p></div>
       ${goers(t).length > 1 ? `<button class="who" data-act="share" data-id="${t.id}">${goers(t).slice(0, 4).map(face).join('')}<span>${esc(names(goers(t)))}</span></button>` : ''}
-      <nav class="days" aria-label="Días">
-        ${daysOf(t).map((d) => `<button class="day" data-act="day" data-day="${d}" aria-label="${fmtLong(d)}" ${ui.day === d ? 'aria-current="true"' : ''}><small>${d === today() ? 'hoy' : fmtWeekday(d)}</small><b>${+d.slice(8)}</b></button>`).join('')}
-        ${loose.length ? `<button class="day loose" data-act="day" data-day="" aria-label="Por colocar, ${loose.length}" ${ui.day === null ? 'aria-current="true"' : ''}><small>Por colocar</small><b>${loose.length}</b></button>` : ''}
-      </nav>
     </header>
+    <nav class="days" aria-label="Días">
+      ${daysOf(t).map((d) => ui.day === d
+    ? `<button class="day" data-act="day" data-day="${d}" aria-label="${fmtLong(d)}" aria-current="true"><small>${d === today() ? 'Hoy, ' + fmtLong(d).split(',')[0] : cap(fmtLong(d).split(',')[0])}</small><b>${fmtDay(d)}</b></button>`
+    : `<button class="day" data-act="day" data-day="${d}" aria-label="${fmtLong(d)}"><small>${d === today() ? 'Hoy' : cap(fmtWeekday(d))}</small><b>${+d.slice(8)}</b></button>`).join('')}
+      ${loose.length ? `<button class="day loose" data-act="day" data-day="" aria-label="Por colocar, ${loose.length}" ${ui.day === null ? 'aria-current="true"' : ''}><small>Por colocar</small><b>${loose.length}${ui.day === null ? loose.length === 1 ? ' sitio' : ' sitios' : ''}</b></button>` : ''}
+    </nav>
     <main class="body"></main>
     <footer class="bar">
       <div class="seg" role="group" aria-label="Vista">
@@ -270,12 +272,12 @@ function renderTrip() {
   </div>`;
   ui.view === 'map' ? renderMap(t) : renderList(t);
   if (x != null) $('.days').scrollLeft = x;
-  else $('.day[aria-current]')?.scrollIntoView({ inline: 'center', block: 'nearest' });
+  $('.day[aria-current]')?.scrollIntoView({ inline: x != null ? 'nearest' : 'center', block: 'nearest' });
   if (y && $('.scroll')) $('.scroll').scrollTop = y;
 }
 
 function dayHead(t) {
-  if (ui.day === null) return `<div class="day-head"><h2>Por colocar</h2><p>Sitios sin día. Ábrelos y elige cuándo vas.</p></div>`;
+  if (ui.day === null) return `<div class="day-head"><h2 class="sr">Por colocar</h2><p>Sitios sin día. Ábrelos y elige cuándo vas.</p></div>`;
   const w = t.wx?.[ui.day];
   let wx = '';
   if (w) { const [ic, txt] = api.wxInfo(w.code); wx = `<p class="wx">${icon(ic)}${txt}, ${w.max}° / ${w.min}°${w.rain >= 20 ? `, ${w.rain} % de lluvia` : ''}</p>`; }
@@ -285,7 +287,7 @@ function dayHead(t) {
     const left = Math.round((set - Date.now()) / 6e4);
     sun = `<p class="wx sun">${icon('sunset')}El sol se pone a las ${clock(set, tz)}${ui.day === today() && left > 0 && left < 600 ? `, ${left < 60 ? `quedan ${left} min` : `quedan ${Math.floor(left / 60)} h ${left % 60} min`} de luz` : ''}</p>`;
   }
-  return `<div class="day-head"><h2>${cap(fmtLong(ui.day))}</h2>
+  return `<div class="day-head"><h2 class="sr">${cap(fmtLong(ui.day))}</h2>
     <button class="town" data-act="town">${icon(c === t ? 'pin' : 'car')}<span>${c === t ? esc(t.name) : `Excursión a ${esc(c.name)}`}</span><u>Cambiar</u></button>${sun}${wx}</div>`;
 }
 
