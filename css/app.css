@@ -72,9 +72,6 @@ img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .top::after { content: ''; position: absolute; inset: 0; background: linear-gradient(to top, rgb(8 16 52 / .92), rgb(8 16 52 / .5) 45%, rgb(8 16 52 / .1) 75%, rgb(8 16 52 / .35)); }
 .top-row, .top-title { position: relative; z-index: 1; }
 .top-row { display: flex; justify-content: space-between; padding: calc(var(--top) + 8px) 16px 24px; }
-.top-title { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 0 24px 16px; }
-.top-title h1 { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
-.top-title p { flex: none; font-weight: 400;  }
 .days { flex: none; display: flex; gap: 8px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; padding: 24px 24px 16px; scroll-padding: 0 24px; background: var(--paper); }
 .days::-webkit-scrollbar { display: none; }
 /* El día elegido se lee como un título; los demás son botones. */
@@ -291,10 +288,7 @@ time .i { width: 1em; height: 1em; }
 .top-row .gap { flex: 1; }
 .notice { flex: none; display: grid; gap: 2px; padding: 16px 16px; border-radius: 16px; background: var(--yellow); color: var(--on-yellow); }
 .notice.wait { background: var(--mist); color: var(--ink); }
-.who { position: relative; z-index: 1; display: flex; align-items: center; min-height: 48px; margin: -16px 24px 4px; color: #fff; font-weight: 600;  min-width: 0; }
 .face { flex: none; width: 32px; height: 32px; display: grid; place-items: center; border-radius: 50%; background: var(--yellow); color: var(--on-yellow); font-weight: 800;  }
-.who .face + .face { margin-left: -4px; box-shadow: 0 0 0 2px #1B2450; }
-.who span { margin-left: 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gate .home-list { justify-content: center; padding: calc(var(--top) + 24px) 24px calc(var(--bot) + 24px); }
 .gate .home-list > * { flex: none; }
 .gate h1 { text-wrap: balance; }
@@ -387,7 +381,6 @@ time .i, .wx .i, .leg .i, .me-photo > i .i { width: 16px; height: 16px; }
 .round > i { line-height: 24px; padding: 0 4px; }
 .crop-zoom { padding: 16px 24px 0; }
 @media (max-width: 359px) { .bar { padding: 16px; } .bar .btn, .seg button { padding: 0 8px; } .seg button { gap: 4px; } }
-.top-title { flex-wrap: wrap; gap: 0 16px; }
 
 /* Mi perfil: tarjeta y edición */
 .profile { display: flex; align-items: center; gap: 16px; padding: 16px; border-radius: 24px; background: var(--mist); }
@@ -431,8 +424,8 @@ time .i, .wx .i, .leg .i, .me-photo > i .i { width: 16px; height: 16px; }
 .trip-row .txt { gap: 0; }
 .trip-row strong { font-size: var(--t2); line-height: 1.3334; font-weight: 800; letter-spacing: -.02em; -webkit-line-clamp: 1; }
 .trip-row .txt > span { -webkit-line-clamp: 1; }
-/* Solo en iconos antiguos: ahí la hora sale siempre en blanco y sin este fondo no se leería. En los demás mide 0. */
-.home::before, .profile-page::before { content: ''; position: fixed; inset: 0 0 auto; height: var(--top); background: #14203D; z-index: 2; }
+/* El fondo de la página llega hasta arriba, también detrás de la hora. */
+.home::before, .profile-page::before { content: ''; position: fixed; inset: 0 0 auto; height: var(--top); background: var(--paper); z-index: 2; }
 .trip-in strong { font-weight: 800; }
 .card .btn.plain { background: var(--paper); }
 
@@ -448,3 +441,17 @@ time .i, .wx .i, .leg .i, .me-photo > i .i { width: 16px; height: 16px; }
 .screen .scroll { padding-top: 0; }
 .day-head { padding-bottom: 40px; }
 .town { min-height: 40px; }
+
+/* Cabecera del viaje: el destino a la izquierda; a la derecha la fecha y, debajo, quiénes van */
+.top-title { display: flex; align-items: baseline; gap: 8px; padding: 0 24px 16px; }
+.top-title h1 { flex: 0 1 auto; min-width: 0; padding-bottom: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.top-title > div { flex: none; margin-left: auto; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+.top-title p { white-space: nowrap; }
+.top-title.crowd { align-items: flex-end; }
+.top-title.crowd h1 { margin-bottom: -10px; } /* la base de las letras, a la altura de la base de las bolitas */
+.who { position: relative; display: flex; align-items: center; color: #fff; font-weight: 600; }
+.who::before { content: ''; position: absolute; inset: -8px; } /* más sitio para el dedo */
+.who .face { width: 32px; height: 32px; }
+.who .face + .face { margin-left: -8px; box-shadow: 0 0 0 2px #1B2450; }
+.who span { margin-left: 8px; white-space: nowrap; }
+.who span[hidden] { display: none; }

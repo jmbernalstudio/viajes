@@ -59,7 +59,9 @@ function closeSheet() {
   const end = () => { sheet.classList.remove('out'); sheet.close(); };
   matchMedia('(prefers-reduced-motion: reduce)').matches ? end() : setTimeout(end, 200);
 }
-sheet.addEventListener('close', () => { sheet.innerHTML = ''; sheet.style.transform = ''; route(); });
+// Al escribir, el iPhone puede empujar la página hacia arriba: al terminar vuelve a su sitio.
+addEventListener('focusout', () => setTimeout(() => { if (!document.activeElement?.matches('input, textarea')) scrollTo(0, 0); }, 60));
+sheet.addEventListener('close', () => { sheet.innerHTML = ''; scrollTo(0, 0); sheet.style.transform = ''; route(); });
 sheet.addEventListener('cancel', (e) => { if (e.target === sheet) { e.preventDefault(); closeSheet(); } });
 sheet.addEventListener('click', (e) => { if (e.target === sheet) closeSheet(); });
 sheet.addEventListener('pointerdown', (e) => {
@@ -238,6 +240,14 @@ function openMe(me = { ...cloud.user() }) {
 
 /* ---------- Viaje ---------- */
 const homeDay = (t) => { const n = today(); return n >= t.from && n <= t.to ? n : t.from; };
+// Si el destino y los nombres no caben juntos, se quedan solo las fotos. Si aun así no cabe el destino, se corta él.
+function fitWho() {
+  const el = $('.who span'), h = $('.top-title h1');
+  if (!el) return;
+  el.hidden = false;
+  el.hidden = h.scrollWidth > h.clientWidth;
+}
+document.fonts?.ready.then(fitWho);
 function renderTrip() {
   const t = cur();
   if (!t) { location.replace('#/'); return; }
@@ -252,8 +262,8 @@ function renderTrip() {
       <div class="top-row"><a class="round" href="#/" aria-label="Volver a mis viajes">${icon('back')}</a>
         <span class="gap"></span><button class="round" data-act="share" data-id="${t.id}" aria-label="Compartir y ver quiénes vais">${icon('download')}${asking(t).length ? `<i>${asking(t).length}</i>` : ''}</button>
         <button class="round" data-act="trip-menu" aria-label="Opciones del viaje">${icon('more')}</button></div>
-      <div class="top-title"><h1>${esc(t.name)}</h1><p>${fmtRange(t.from, t.to)}</p></div>
-      ${goers(t).length > 1 ? `<button class="who" data-act="share" data-id="${t.id}">${goers(t).slice(0, 4).map(face).join('')}<span>${esc(names(goers(t)))}</span></button>` : ''}
+      <div class="top-title${goers(t).length > 1 ? ' crowd' : ''}"><h1>${esc(t.name)}</h1><div><p>${fmtRange(t.from, t.to)}</p>
+        ${goers(t).length > 1 ? `<button class="who" data-act="share" data-id="${t.id}" aria-label="Vais ${esc(names(goers(t)))}">${goers(t).slice(0, 4).map(face).join('')}<span>${esc(names(goers(t)))}</span></button>` : ''}</div></div>
     </header>
     <nav class="days" aria-label="Días">
       ${daysOf(t).map((d) => ui.day === d
@@ -270,6 +280,7 @@ function renderTrip() {
       <button class="btn yellow" data-act="add">${icon('plus')}Añadir</button>
     </footer>
   </div>`;
+  fitWho();
   ui.view === 'map' ? renderMap(t) : renderList(t);
   if (x != null) $('.days').scrollLeft = x;
   $('.day[aria-current]')?.scrollIntoView({ inline: x != null ? 'nearest' : 'center', block: 'nearest' });

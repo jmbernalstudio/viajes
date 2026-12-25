@@ -7,11 +7,6 @@ const angle = () => {
   const a = typeof window.orientation === 'number' ? window.orientation : screen.orientation?.angle || 0;
   return a === 270 ? -90 : a;
 };
-let probe;
-const notch = () => {
-  if (!probe) { probe = document.createElement('div'); probe.style.cssText = 'position:fixed;top:0;width:0;height:env(safe-area-inset-top,0px);visibility:hidden'; document.body.append(probe); }
-  return probe.offsetHeight;
-};
 function fit() {
   const a = angle(), long = Math.max(screen.width, screen.height), short = Math.min(screen.width, screen.height);
   const phone = matchMedia('(pointer: coarse)').matches && short < 500;
@@ -20,13 +15,10 @@ function fit() {
     root.style.setProperty('--h', innerWidth + 'px');
     root.style.setProperty('--w', innerHeight + 'px');
   } else {
-    // Si la app se dibuja también bajo la barra de la hora (iconos añadidos antes de diciembre de 2026),
-    // 100dvh descuenta esa barra y deja una franja vacía abajo: ahí se usa el alto de la pantalla.
-    // Si empieza debajo de la barra, el margen superior es 0 y 100dvh ya es lo que hay.
-    const gap = innerHeight > innerWidth ? long - innerHeight : 0;
-    if (!(navigator.standalone && gap >= 100 && !turn)) { // con el teclado abierto se mantiene lo que había
-      root.style.setProperty('--h', navigator.standalone && gap > 0 && gap < 100 && notch() ? long + 'px' : '100dvh');
-    }
+    // En la app instalada la pantalla va de arriba del todo a abajo del todo, pero 100dvh descuenta la barra
+    // de la hora y dejaba un hueco abajo. Se le suma esa barra dentro del propio CSS, para que valga aunque el
+    // iPhone tarde en decir cuánto mide (al arrancar responde 0). Nunca pasa del alto de la pantalla.
+    root.style.setProperty('--h', navigator.standalone ? `min(100dvh + env(safe-area-inset-top, 0px), ${long}px)` : '100dvh');
   }
   turn = next;
   root.classList.toggle('turn-l', turn === 90);
