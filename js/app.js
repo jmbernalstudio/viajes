@@ -133,6 +133,7 @@ function renderHome() {
 }
 
 /* ---------- Viaje ---------- */
+const homeDay = (t) => { const n = today(); return n >= t.from && n <= t.to ? n : t.from; };
 function renderTrip() {
   const t = cur();
   if (!t) { location.replace('#/'); return; }
@@ -141,19 +142,17 @@ function renderTrip() {
   const x = strip?.scrollLeft, y = $('.scroll')?.scrollTop;
   destroyMap();
   const loose = stopsOf(t, null);
+  if (ui.day === null && !loose.length) ui.day = homeDay(t);
   app.innerHTML = `<div class="screen">
     <header class="top">${t.photo ? `<img src="${esc(t.photo)}" alt="">` : ''}
-      <a class="round" href="#/" aria-label="Volver a mis viajes">${icon('back')}</a>
+      <div class="top-row"><a class="round" href="#/" aria-label="Volver a mis viajes">${icon('back')}</a>
+        <button class="round" data-act="trip-menu" aria-label="Opciones del viaje">${icon('more')}</button></div>
       <div class="top-title"><h1>${esc(t.name)}</h1><p>${fmtRange(t.from, t.to)}</p></div>
-      <button class="round" data-act="trip-menu" aria-label="Opciones del viaje">${icon('more')}</button>
+      <nav class="days" aria-label="Días">
+        ${daysOf(t).map((d) => `<button class="day" data-act="day" data-day="${d}" aria-label="${fmtLong(d)}" ${ui.day === d ? 'aria-current="true"' : ''}><small>${d === today() ? 'hoy' : fmtWeekday(d)}</small><b>${+d.slice(8)}</b></button>`).join('')}
+        ${loose.length ? `<button class="day loose" data-act="day" data-day="" aria-label="Por colocar, ${loose.length}" ${ui.day === null ? 'aria-current="true"' : ''}><small>Por colocar</small><b>${loose.length}</b></button>` : ''}
+      </nav>
     </header>
-    <nav class="days" aria-label="Días">
-      <button class="day loose" data-act="day" data-day="" ${ui.day === null ? 'aria-current="true"' : ''}><small>Sin día</small><b>${loose.length || icon('tray')}</b><i></i></button>
-      ${daysOf(t).map((d) => {
-        const s = stopsOf(t, d), k = s.length ? s.filter((p) => p.done).length / s.length : 0;
-        return `<button class="day" data-act="day" data-day="${d}" aria-label="${fmtLong(d)}" ${ui.day === d ? 'aria-current="true"' : ''}><small>${d === today() ? 'hoy' : fmtWeekday(d)}</small><b>${+d.slice(8)}</b><i style="--k:${k}"></i></button>`;
-      }).join('')}
-    </nav>
     <main class="body"></main>
     <footer class="bar">
       <div class="seg" role="group" aria-label="Vista">
@@ -170,7 +169,7 @@ function renderTrip() {
 }
 
 function dayHead(t) {
-  if (ui.day === null) return `<div class="day-head"><h2>Sin día asignado</h2><p>Lo que te apetece ver y aún no sabes cuándo.</p></div>`;
+  if (ui.day === null) return `<div class="day-head"><h2>Por colocar</h2><p>Sitios sin día. Ábrelos y elige cuándo vas.</p></div>`;
   const w = t.wx?.[ui.day];
   let wx = '';
   if (w) { const [ic, txt] = api.wxInfo(w.code); wx = `<p class="wx">${icon(ic)}${txt}, ${w.max}° / ${w.min}°${w.rain >= 20 ? `, ${w.rain} % de lluvia` : ''}</p>`; }
@@ -199,7 +198,7 @@ function renderList(t) {
     body.innerHTML = `<div class="scroll">${dayHead(t)}<div class="empty">
       <p>${ui.day === null ? 'No tienes nada pendiente de colocar.' : 'Este día está libre.'}</p>
       <button class="btn blue" data-act="add">${icon('search')}Buscar sitios en ${esc(cityOf(t).name)}</button>
-      ${ui.day !== null && stopsOf(t, null).length ? `<button class="btn plain" data-act="day" data-day="">Elegir de los que no tienen día</button>` : ''}
+      ${ui.day !== null && stopsOf(t, null).length ? `<button class="btn plain" data-act="day" data-day="">Ver los que están por colocar</button>` : ''}
     </div></div>`;
     return;
   }
@@ -354,7 +353,7 @@ function openStop(id) {
     <p class="links"><a href="${esc(g)}" target="_blank" rel="noopener">Horarios y entradas en Google Maps</a>
       ${s.wiki ? `<a href="https://${s.wiki.lang}.wikipedia.org/wiki/${encodeURIComponent(s.wiki.title)}" target="_blank" rel="noopener">Leer más en Wikipedia</a>` : ''}</p>
     <h3>Día</h3>
-    <div class="chips">${[null, ...daysOf(t)].map((d) => `<button data-act="move" data-id="${s.id}" data-day="${d || ''}" aria-pressed="${s.day === d}">${d ? cap(fmtShort(d)) : 'Sin día'}</button>`).join('')}</div>
+    <div class="chips">${[...daysOf(t), null].map((d) => `<button data-act="move" data-id="${s.id}" data-day="${d || ''}" aria-pressed="${s.day === d}">${d ? cap(fmtShort(d)) : 'Decidir más tarde'}</button>`).join('')}</div>
     <div class="partpick" ${s.day ? '' : 'hidden'}><h3>Momento del día</h3><div class="chips">${[['m', 'Mañana'], ['t', 'Tarde']].map(([p, n]) => `<button data-act="part" data-id="${s.id}" data-part="${p}" aria-pressed="${partOf(s) === p}">${n}</button>`).join('')}</div></div>
     <label class="field"><span>Hora de la entrada o reserva</span><input type="time" data-set="time" value="${esc(s.time)}"></label>
     <div class="alarm"></div>
@@ -435,7 +434,7 @@ const inTrip = (t, p) => t.stops.find((s) => same(s, p));
 function openAdd(b) {
   const t = cur(), c = cityOf(t);
   if (b?.dataset?.part) ui.part = b.dataset.part;
-  openSheet(`<div class="sheet-head"><h2>Añadir ${ui.day ? `al ${fmtLong(ui.day)}` : 'sin día'}</h2><button class="round soft" data-act="close" aria-label="Cerrar">${icon('close')}</button></div>
+  openSheet(`<div class="sheet-head"><h2>Añadir ${ui.day ? `al ${fmtLong(ui.day)}` : 'sin elegir día'}</h2><button class="round soft" data-act="close" aria-label="Cerrar">${icon('close')}</button></div>
     <div class="add-opts">${ui.day ? `<div class="seg">${[['m', 'Mañana'], ['t', 'Tarde']].map(([p, n]) => `<button data-act="add-part" data-part="${p}" aria-pressed="${ui.part === p}">${n}</button>`).join('')}</div>` : ''}
       <button class="town" data-act="town" data-back="1">${icon(c === t ? 'pin' : 'car')}<span>${esc(c.name)}</span><u>Cambiar</u></button></div>
     <form class="search" role="search">${icon('search')}<input type="search" enterkeyhint="search" autocomplete="off" autocorrect="off" placeholder="Monumento, restaurante, pueblo…" aria-label="Buscar un sitio"></form>
@@ -495,7 +494,7 @@ async function runMap(q, t) {
     + (down ? '<p class="muted">El buscador de restaurantes y calles no responde ahora. Prueba otra vez en un momento o añádelo a mano.</p>' : '') + extra(q, down);
 }
 const newStop = (p, day) => ({ id: uid(), name: p.name, desc: p.desc || '', about: '', lat: p.lat ?? null, lon: p.lon ?? null, photo: p.photo || null, wiki: p.wiki || null, kind: p.kind || 'pin', day, part: day ? ui.part : undefined, done: false, time: '', note: '' });
-const whereTxt = (d) => (d ? `al ${fmtShort(d).replace(',', '')}` : 'sin día');
+const whereTxt = (d) => (d ? `al ${fmtShort(d).replace(',', '')}` : 'por colocar');
 
 /* ---------- Crear y editar viaje ---------- */
 function calendar(form) {
@@ -568,7 +567,7 @@ function openTripForm(t) {
       t.stops.forEach((s) => { if (s.day && (s.day < from || s.day > to)) { s.day = null; moved++; } });
       if (ui.day && (ui.day < from || ui.day > to)) ui.day = from;
       save(); closeSheet(); loadWeather(t);
-      if (moved) toast(`${moved} ${moved === 1 ? 'sitio ha pasado' : 'sitios han pasado'} a «Sin día».`);
+      if (moved) toast(`${moved} ${moved === 1 ? 'sitio ha pasado' : 'sitios han pasado'} a «Por colocar».`);
       return;
     }
     city ??= first;
@@ -588,7 +587,7 @@ function openTown(back) {
   openSheet(`<div class="sheet-head"><h2>${day ? `¿Dónde pasas el ${fmtLong(day)}?` : '¿En qué ciudad buscas?'}</h2><button class="round soft" data-act="close" aria-label="Cerrar">${icon('close')}</button></div>
     <div class="sheet-body trip-form">
       <div class="chips towns">${opts.map((c, i) => `<button data-i="${i}" aria-pressed="${c === now}">${esc(c.name)}</button>`).join('')}</div>
-      <label class="field"><span>Otra ciudad o pueblo</span><input autocomplete="off" autocorrect="off" enterkeyhint="done" placeholder="Nazaré, Sintra, Óbidos…"></label>
+      <label class="field"><span>Otra ciudad o pueblo</span><input autocomplete="off" autocorrect="off" enterkeyhint="done" placeholder="Escribe el nombre"></label>
       <div class="cities"></div>
     </div>`, true);
   const choose = (c) => {
@@ -796,8 +795,7 @@ function route() {
   const t = trip(m[1]);
   if (!t) { location.replace('#/'); return; }
   if (ui.id !== t.id) {
-    const n = today();
-    Object.assign(ui, { part: 'm', look: null, id: t.id, view: 'list', sorting: false, day: n >= t.from && n <= t.to ? n : t.from });
+    Object.assign(ui, { part: 'm', look: null, id: t.id, view: 'list', sorting: false, day: homeDay(t) });
     app.innerHTML = '';
     if (state.geo) geo.start();
     loadZone(t);

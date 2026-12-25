@@ -57,29 +57,25 @@ img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .home-empty h2 { font-size: 3.5rem; line-height: .95; font-weight: 800; font-stretch: 90%; letter-spacing: -.035em; margin-bottom: 16px; }
 .home-empty p { font-size: 1.125rem; max-width: 30ch; }
 
-/* Viaje */
+/* Viaje: título y días sobre la foto */
 .screen { height: var(--h); display: flex; flex-direction: column; background: var(--paper); }
-.top { position: relative; flex: none; height: calc(var(--top) + 132px); display: flex; align-items: flex-start; justify-content: space-between; padding: calc(var(--top) + 8px) 12px 0; background: var(--blue-deep); color: #fff; overflow: hidden; }
+.top { position: relative; flex: none; display: flex; flex-direction: column; background: var(--blue-deep); color: #fff; overflow: hidden; }
 .top > img { position: absolute; inset: 0; }
-.top::after { content: ''; position: absolute; inset: 0; background: linear-gradient(to top, rgb(8 16 52 / .85), rgb(8 16 52 / .25) 65%, rgb(8 16 52 / .4)); }
-.top > .round, .top-title { z-index: 1; }
-.top-title { position: absolute; left: 20px; right: 20px; bottom: 12px; display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
-.top-title h1 { font-size: 2rem; line-height: 1.05; font-weight: 800; font-stretch: 112%; letter-spacing: -.03em; display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
+.top::after { content: ''; position: absolute; inset: 0; background: linear-gradient(to top, rgb(8 16 52 / .92), rgb(8 16 52 / .5) 45%, rgb(8 16 52 / .1) 75%, rgb(8 16 52 / .35)); }
+.top-row, .top-title, .days { position: relative; z-index: 1; }
+.top-row { display: flex; justify-content: space-between; padding: calc(var(--top) + 8px) 12px 22px; }
+.top-title { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 0 20px 14px; }
+.top-title h1 { font-size: 2.25rem; line-height: 1.05; font-weight: 800; font-stretch: 112%; letter-spacing: -.03em; display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
 .top-title p { flex: none; font-weight: 500; font-size: .9375rem; }
-
-/* Los días: el elegido se ensancha */
-.days { flex: none; display: flex; overflow-x: auto; scrollbar-width: none; background: var(--blue); color: #fff; padding: 0 8px; }
+.days { display: flex; gap: 8px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; padding: 0 20px 16px; }
 .days::-webkit-scrollbar { display: none; }
-.day { flex: 1 0 auto; min-width: 60px; padding: 10px 6px 12px; display: grid; justify-items: center; row-gap: 2px; }
-.day small { font-size: .8125rem; font-weight: 500; white-space: nowrap; color: #DCE4FF; }
-.day b { font-size: 2.5rem; line-height: 1; height: 1em; font-weight: 600; font-stretch: 62%; letter-spacing: -.02em; font-variant-numeric: tabular-nums; transition: font-stretch .3s var(--out), font-weight .3s var(--out); display: grid; place-items: center; }
-.day b .i { font-size: 1.5rem; }
-.day i { width: 32px; height: 4px; border-radius: 2px; margin-top: 4px; background: linear-gradient(var(--yellow), var(--yellow)) 0 / calc(var(--k, 0) * 100%) 100% no-repeat rgb(255 255 255 / .28); }
-.day.loose i { visibility: hidden; }
-.day[aria-current] { color: var(--yellow); }
-.day[aria-current] small { color: var(--yellow); }
-.day[aria-current] b { font-weight: 850; font-stretch: 118%; }
-.day:focus-visible { outline-offset: -4px; }
+.day { flex: 1 0 54px; height: 62px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; border-radius: 14px; background: rgb(23 40 110 / .72); color: #fff; transition: transform .12s var(--out); }
+.day small { font-size: .8125rem; font-weight: 550; white-space: nowrap; }
+.day b { font-size: 1.5rem; line-height: 1; font-weight: 750; font-variant-numeric: tabular-nums; }
+.day.loose { flex-basis: 92px; }
+.day[aria-current] { background: #fff; color: #1740D6; }
+.day:active { transform: scale(.96); }
+.day:focus-visible { outline-offset: -3px; }
 
 .body { flex: 1; min-height: 0; position: relative; display: flex; }
 .scroll { flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 20px 20px 28px; }
