@@ -129,26 +129,76 @@ function renderHome() {
   if (!cloud.user() && !list.length && !ui.guest) return renderAuth();
   app.innerHTML = `<div class="home">
     <header class="home-top"><h1>Viajes</h1>
-      ${cloud.user() ? `<button class="me-btn" data-act="home-menu" aria-label="Tu perfil y opciones"><span>${esc(cloud.user().name)}</span>${face(cloud.user())}</button>` : `<button class="round" data-act="home-menu" aria-label="Opciones">${icon('more')}</button>`}</header>
+      ${cloud.user() ? `<a class="me-btn" href="#/perfil" aria-label="Tu perfil, ${esc(cloud.user().name)}">${face(cloud.user())}</a>` : `<button class="round" data-act="home-menu" aria-label="Opciones">${icon('more')}</button>`}</header>
     <main class="home-list">
       ${cloud.user() ? '' : `<button class="notice" data-act="account"><strong>Tus viajes solo están en este móvil</strong><span>Entra con tu correo para no perderlos</span></button>`}
       ${(state.waiting || []).map((w) => `<div class="notice wait"><strong>${esc(w.name)}</strong><span>Esperando a que ${esc(w.by)} te deje entrar</span></div>`).join('')}
       ${list.length ? list.map((t) => {
         const done = t.stops.filter((s) => s.done).length;
         const ask = asking(t).length;
-        return `<div class="trip-card"><a class="trip" href="#/v/${t.id}">${photo(t.photo)}<span class="trip-in">
+        return `<div class="trip-card${cloud.user() ? ' crewed' : ''}"><a class="trip" href="#/v/${t.id}">${photo(t.photo)}<span class="trip-in">
           <span class="trip-when">${when(t)}</span>
           <strong>${esc(t.name)}</strong>
           <span>${fmtRange(t.from, t.to)}</span>
           <span>${t.stops.length ? `${done} de ${t.stops.length} ${t.stops.length === 1 ? 'sitio visitado' : 'sitios visitados'}` : 'Sin sitios todavía'}</span>
-          ${goers(t).length > 1 ? `<span>${esc(names(goers(t)))}</span>` : ''}
-        </span></a><button class="round share" data-act="share" data-id="${t.id}" aria-label="Compartir ${esc(t.name)}">${icon('download')}${ask ? `<i>${ask}</i>` : ''}</button></div>`;
+        </span></a>${cloud.user() ? `<button class="crew" data-act="share" data-id="${t.id}" aria-label="Quiénes vais a ${esc(t.name)}: ${esc(names(goers(t)))}. Invitar">${(goers(t).length ? goers(t) : [cloud.user()]).slice(0, 5).map(face).join('')}<b class="face add">${icon('plus')}</b></button>` : ''}<button class="round share" data-act="share" data-id="${t.id}" aria-label="Compartir ${esc(t.name)}">${icon('download')}${ask ? `<i>${ask}</i>` : ''}</button></div>`;
       }).join('') : `<div class="home-empty"><h2>¿A dónde vas?</h2>
         <p>Pon la ciudad y las fechas. Luego añades lo que quieres ver y lo repartes por días.</p>
         <p class="home-note">${cloud.user() ? '' : navigator.standalone ? '¿Lo creaste en Safari? Ábrelo allí: el icono y Safari guardan por separado.' : navigator.standalone === false ? '¿Lo creaste desde el icono de la pantalla de inicio? Ábrelo desde ahí: el icono y Safari guardan por separado.' : ''}</p></div>`}
     </main>
     <footer class="home-foot"><button class="btn yellow" data-act="new-trip">${icon('plus')}Crear viaje</button></footer>
   </div>`;
+}
+
+/* ---------- Perfil ---------- */
+const options = () => {
+  const u = cloud.user();
+  return `${u?.avatar ? `<button data-act="no-photo">${icon('close')}Quitar mi foto</button>` : ''}
+    ${state.trips.length ? `<button data-act="backup-all">${icon('download')}Guardar una copia de mis viajes</button>` : ''}
+    <label>${icon('upload')}Abrir una copia<input type="file" data-restore accept=".json,application/json"></label>
+    ${state.trash?.length ? `<button data-act="untrash">${icon('tray')}Recuperar viajes quitados</button>` : ''}
+    ${u ? `<button data-act="sign-out">${icon('leave')}Cerrar sesión</button>` : ''}
+    <p>${u ? { ok: 'Todo guardado en tu cuenta.', red: 'Sin conexión. Los cambios se subirán al recuperarla.', error: 'No se ha podido guardar en tu cuenta. Se reintentará solo.' }[cloudState] || 'Guardando en tu cuenta…' : 'Tus viajes se guardan solo en este móvil. Si borras la app, se borran con ella.'}
+    Datos de Wikipedia, OpenStreetMap y Open-Meteo.</p>`;
+};
+const wireRestore = () => { $('[data-restore]').onchange = (e) => e.target.files[0] && restore(e.target.files[0]); };
+// Toda la gente con la que se comparte algún viaje, sin repetir.
+function mates() {
+  const m = new Map(), me = cloud.user().id;
+  for (const t of [...state.trips].sort((a, b) => b.from.localeCompare(a.from))) for (const p of goers(t)) {
+    if (p.id !== me) m.set(p.id, { ...p, trips: [...(m.get(p.id)?.trips || []), t.name] });
+  }
+  return [...m.values()];
+}
+function renderProfile() {
+  const u = cloud.user(), people = mates(), y = $('.profile-page')?.scrollTop;
+  document.title = 'Tu perfil';
+  app.innerHTML = `<div class="profile-page">
+    <a class="round back" href="#/" aria-label="Volver a mis viajes">${icon('back')}</a>
+    <form class="profile"><label class="me-photo" aria-label="Cambiar tu foto">${face(u)}<i>${icon('camera')}</i><input type="file" accept="image/*"></label>
+      <div><label class="me-name"><span class="sr">Tu nombre</span><input name="name" maxlength="40" autocomplete="given-name" enterkeyhint="done" value="${esc(u.name)}">${icon('pencil')}</label><p>${esc(u.email)}</p></div></form>
+    <h2>Viajas con</h2>
+    <ul>${people.map((p) => `<li class="person">${face(p)}<span><strong>${esc(p.name)}</strong><small>${esc(p.trips.join(', '))}</small></span></li>`).join('')}
+      <li><button class="person invite" data-act="invite"><b class="face">${icon('plus')}</b><span><strong>${people.length ? 'Invitar a alguien' : 'Invita a alguien a tu viaje'}</strong></span></button></li></ul>
+    <div class="menu">${options()}</div></div>`;
+  if (y) $('.profile-page').scrollTop = y;
+  wireRestore();
+  const form = $('.profile'), inp = form.elements.name;
+  const keep = async (name, avatar, msg) => {
+    try { await cloud.saveProfile(name, avatar); toast(msg); return true; } catch { toast('No se ha podido guardar. Comprueba la conexión.'); return false; }
+  };
+  inp.onchange = async () => {
+    const name = inp.value.trim(), now = cloud.user();
+    if (!name || name === now.name) { inp.value = now.name; return; }
+    if (!await keep(name, now.avatar, 'Nombre cambiado.')) inp.value = now.name;
+  };
+  form.onsubmit = (e) => { e.preventDefault(); inp.blur(); };
+  $('input[type=file]', form).onchange = async (e) => {
+    if (!e.target.files[0]) return;
+    let src;
+    try { src = await squarePhoto(e.target.files[0]); } catch { return toast('No se ha podido leer esa foto.'); }
+    if (await keep(cloud.user().name, src, 'Foto cambiada.') && $('.profile')) renderProfile();
+  };
 }
 
 /* ---------- Viaje ---------- */
@@ -484,7 +534,7 @@ function renderAuth(intro) {
 }
 function openAuth(text) {
   openSheet(`<div class="sheet-head"><h2>Tu cuenta</h2><button class="round soft" data-act="close" aria-label="Cerrar">${icon('close')}</button></div>
-    <div class="sheet-body"><p class="auth-why">${esc(text || 'Tus viajes se guardan en tu cuenta y los tienes en cualquier móvil.')}</p>${authForm()}</div>`, true);
+    <div class="sheet-body"><p class="auth-why">${esc(text || 'Tus viajes se guardan en tu cuenta y los tienes en cualquier móvil.')}</p>${authForm()}</div>`);
   wireAuth();
 }
 const authErrors = { nombre: 'Escribe tu nombre.', correo: 'Ese correo no parece correcto.', clave: 'La contraseña tiene que tener entre 8 y 72 caracteres.', existe: 'Ya hay una cuenta con ese correo. Pulsa «Ya tengo cuenta».', invalid_credentials: 'El correo o la contraseña no coinciden.' };
@@ -654,13 +704,13 @@ function wireCalendar(form, change) {
 function openTripForm(t) {
   let first = null, city = t ? { name: t.name, country: t.country, lat: t.lat, lon: t.lon } : null, timer, ctl;
   openSheet(`<div class="sheet-head"><h2>${t ? 'Editar viaje' : 'Nuevo viaje'}</h2><button class="round soft" data-act="close" aria-label="Cerrar">${icon('close')}</button></div>
-    <form class="sheet-body trip-form" novalidate>
+    <form class="edit-form" novalidate><div class="edit-body">
       <label class="field"><span>${t ? 'Nombre' : 'Ciudad'}</span><input name="q" autocomplete="off" autocorrect="off" enterkeyhint="done" placeholder="Lisboa" value="${esc(t?.name)}"></label>
       <div class="cities"></div>
-      <div class="cal"></div>
-      <button class="btn blue wide" disabled>${t ? 'Guardar cambios' : 'Crear viaje'}</button>
-    </form>`, true);
-  const form = $('.trip-form', sheet), q = form.q, box = $('.cities', form), ok = $('.btn.wide', form);
+      <div class="cal"></div></div>
+      <div class="edit-foot"><button class="btn blue wide" disabled>${t ? 'Guardar cambios' : 'Crear viaje'}</button></div>
+    </form>`, !t);
+  const form = $('.edit-form', sheet), q = form.q, box = $('.cities', form), ok = $('.btn.wide', form);
   form.cal = { from: t?.from || null, to: t?.to || null, month: (t?.from || today()).slice(0, 7) };
   const change = () => { ok.disabled = !((city || first) && form.cal.from && form.cal.to && q.value.trim()); };
   wireCalendar(form, change); change();
@@ -784,7 +834,7 @@ async function restore(file) {
   try {
     const list = parseBackup(await file.text());
     list.forEach((t) => { if (trip(t.id)) t.id = uid(); state.trips.push(t); });
-    save(); closeSheet(); toast(list.length === 1 ? 'Viaje añadido.' : `${list.length} viajes añadidos.`);
+    save(); sheet.open ? closeSheet() : route(); toast(list.length === 1 ? 'Viaje añadido.' : `${list.length} viajes añadidos.`);
   } catch { toast('Ese archivo no es una copia de Viajes.'); }
 }
 
@@ -796,9 +846,9 @@ const acts = {
   'sign-out': async () => {
     await cloud.sync(true);
     if (cloud.pending()) { toast('Hay cambios sin subir. Conéctate antes de cerrar sesión.'); return; }
-    await cloud.signOut(); authMode = 'in'; closeSheet(); toast('Sesión cerrada. Tus viajes siguen en tu cuenta.');
+    await cloud.signOut(); authMode = 'in'; location.hash = '#/'; toast('Sesión cerrada. Tus viajes siguen en tu cuenta.');
   },
-  untrash: () => { state.trash.forEach((t) => { t.id = uid(); state.trips.push(t); }); state.trash = []; save(); closeSheet(); toast('Viajes recuperados.'); },
+  untrash: () => { state.trash.forEach((t) => { t.id = uid(); state.trips.push(t); }); state.trash = []; save(); sheet.open ? closeSheet() : route(); toast('Viajes recuperados.'); },
   share: (b) => openShare(b.dataset.id),
   'send-link': async (b) => {
     const t = trip(b.dataset.id), url = cloud.linkOf(t.id);
@@ -818,40 +868,15 @@ const acts = {
   retry: () => location.reload(),
   close: closeSheet,
   'new-trip': () => openTripForm(),
-  'home-menu': () => {
-    const u = cloud.user();
-    openSheet(`<div class="menu">
-      ${u ? `<form class="profile"><label class="me-photo" aria-label="Cambiar tu foto">${face(u)}<i>${icon('camera')}</i><input type="file" accept="image/*"></label>
-        <div><label class="me-name"><span class="sr">Tu nombre</span><input name="name" maxlength="40" autocomplete="given-name" enterkeyhint="done" value="${esc(u.name)}">${icon('pencil')}</label><p>${esc(u.email)}</p></div></form>`
-      : `<button data-act="account">${icon('user')}Entrar o crear cuenta</button>`}
-      ${u?.avatar ? `<button data-act="no-photo">${icon('close')}Quitar mi foto</button>` : ''}
-      ${state.trips.length ? `<button data-act="backup-all">${icon('download')}Guardar una copia de mis viajes</button>` : ''}
-      <label>${icon('upload')}Abrir una copia<input type="file" data-restore accept=".json,application/json"></label>
-      ${state.trash?.length ? `<button data-act="untrash">${icon('tray')}Recuperar viajes quitados</button>` : ''}
-      ${u ? `<button data-act="sign-out">${icon('leave')}Cerrar sesión</button>` : ''}
-      <p>${u ? { ok: 'Todo guardado en tu cuenta.', red: 'Sin conexión. Los cambios se subirán al recuperarla.', error: 'No se ha podido guardar en tu cuenta. Se reintentará solo.' }[cloudState] || 'Guardando en tu cuenta…' : 'Tus viajes se guardan solo en este móvil. Si borras la app, se borran con ella.'}
-      Datos de Wikipedia, OpenStreetMap y Open-Meteo.</p></div>`);
-    $('[data-restore]', sheet).onchange = (e) => e.target.files[0] && restore(e.target.files[0]);
-    const me = $('.profile', sheet);
-    if (!me) return;
-    const inp = me.elements.name;
-    const keep = async (name, avatar, msg) => {
-      try { await cloud.saveProfile(name, avatar); toast(msg); return true; } catch { toast('No se ha podido guardar. Comprueba la conexión.'); return false; }
-    };
-    inp.onchange = async () => {
-      const name = inp.value.trim(), now = cloud.user();
-      if (!name || name === now.name) { inp.value = now.name; return; }
-      if (!await keep(name, now.avatar, 'Nombre cambiado.')) inp.value = now.name;
-    };
-    me.onsubmit = (e) => { e.preventDefault(); inp.blur(); };
-    $('input[type=file]', me).onchange = async (e) => {
-      if (!e.target.files[0]) return;
-      let src;
-      try { src = await squarePhoto(e.target.files[0]); } catch { return toast('No se ha podido leer esa foto.'); }
-      if (await keep(cloud.user().name, src, 'Foto cambiada.') && $('.profile', sheet)) acts['home-menu']();
-    };
+  'home-menu': () => { openSheet(`<div class="menu"><button data-act="account">${icon('user')}Entrar o crear cuenta</button>${options()}</div>`); wireRestore(); },
+  invite: () => {
+    const n = today(), l = state.trips.filter((t) => t.to >= n);
+    if (!l.length) return openTripForm();
+    if (l.length === 1) return openShare(l[0].id);
+    openSheet(`<div class="sheet-head"><h2>¿A qué viaje?</h2><button class="round soft" data-act="close" aria-label="Cerrar">${icon('close')}</button></div>
+      <div class="menu">${l.map((t) => `<button data-act="share" data-id="${t.id}">${icon('pin')}${esc(t.name)}, ${fmtRange(t.from, t.to)}</button>`).join('')}</div>`);
   },
-  'no-photo': async () => { try { await cloud.saveProfile(cloud.user().name, null); acts['home-menu'](); } catch { toast('No se ha podido quitar. Comprueba la conexión.'); } },
+  'no-photo': async () => { try { await cloud.saveProfile(cloud.user().name, null); renderProfile(); } catch { toast('No se ha podido quitar. Comprueba la conexión.'); } },
   'backup-all': () => backup(state.trips, 'mis-viajes'),
   'trip-menu': () => openSheet(`<div class="menu">
       <button data-act="edit-trip">${icon('calendar')}Cambiar nombre o fechas</button>
@@ -964,6 +989,10 @@ upright.start(() => map?.invalidateSize());
 function route() {
   const m = location.hash.match(/^#\/v\/([\w-]+)/);
   if (joinToken()) return renderJoin();
+  if (location.hash === '#/perfil') {
+    if (!cloud.user()) { location.replace('#/'); return; }
+    ui.id = null; destroyMap(); return renderProfile();
+  }
   if (!m) { ui.id = null; destroyMap(); return renderHome(); }
   const t = trip(m[1]);
   if (!t) { location.replace('#/'); return; }
@@ -1012,8 +1041,8 @@ async function boot() {
     }
   };
   cloud.setHooks({
-    busy: () => sheet.open || ui.sorting,
-    changed: () => { if (!sheet.open && !ui.sorting && !joinToken() && !$('.auth')) route(); announce(); },
+    busy: () => sheet.open || ui.sorting || !!$('.profile input:focus'),
+    changed: () => { if (!sheet.open && !ui.sorting && !$('.profile input:focus') && !joinToken() && !$('.auth')) route(); announce(); },
     status: (s) => { if (s === 'fuera' && cloudState !== 'fuera') { toast('Tu sesión ha caducado.', { label: 'Entrar', run: () => { authMode = 'in'; openAuth(); } }); if (!ui.id && !sheet.open) route(); } cloudState = s; },
   });
   route();

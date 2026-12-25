@@ -4,11 +4,12 @@
   --blue: #1740D6; --blue-deep: #0F2EA3; --yellow: #FFCB1F; --on-yellow: #14203D;
   --ink: #14203D; --soft: #56617D; --paper: #FFFFFF; --mist: #EDF1F8; --line: #D8DFEC; --link: #1740D6; --red: #C4242B;
   --h: 100dvh; /* alto real; app.js lo corrige en la app instalada */
+  --rest: #FFF3C4; --on-rest: #5A4700;
   --out: cubic-bezier(.22, 1, .36, 1);
   --top: env(safe-area-inset-top, 0px); --bot: env(safe-area-inset-bottom, 0px);
 }
 @media (prefers-color-scheme: dark) {
-  :root { --ink: #F1F4FC; --soft: #A5B0CB; --paper: #0D1530; --mist: #19244A; --line: #2A3764; --link: #9DB4FF; --red: #FF8A8A; --blue-deep: #0C2584; }
+  :root { --ink: #F1F4FC; --soft: #A5B0CB; --paper: #0D1530; --mist: #19244A; --line: #2A3764; --link: #9DB4FF; --red: #FF8A8A; --rest: #2F2B1C; --on-rest: #F3DD95; --blue-deep: #0C2584; }
 }
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -171,7 +172,7 @@ time { font-weight: 750; font-variant-numeric: tabular-nums; margin-right: 7px; 
 .ph.hero { width: 100%; height: 240px; border-radius: 16px; }
 .hero .nophoto { font-size: 3rem; }
 .photo-btn { position: absolute; right: 10px; bottom: 10px; cursor: pointer; }
-.photo-btn input, .menu input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.photo-btn input, .menu input, .me-photo input { position: absolute; width: 1px; height: 1px; opacity: 0; }
 .keys .photo-btn:focus-within, .keys .menu label:focus-within { outline: 3px solid var(--yellow); }
 .stop-sheet .far:has(b) { display: flex; align-items: baseline; gap: 10px; margin-top: 8px; }
 .far:empty { display: none; }
@@ -252,7 +253,7 @@ time { font-weight: 750; font-variant-numeric: tabular-nums; margin-right: 7px; 
 .part > header h3 { font-size: 1.75rem; line-height: 1; font-weight: 800; font-stretch: 112%; letter-spacing: -.03em; }
 .part > header button { display: flex; align-items: center; gap: 6px; min-height: 44px; padding-left: 12px; color: var(--link); font-weight: 650; }
 .part .muted { padding: 4px 0 8px; }
-.pause { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; margin: 8px -20px 12px; padding: 14px 20px; background: var(--yellow); color: var(--on-yellow); font-weight: 700; }
+.pause { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; margin: 8px -20px 12px; padding: 14px 20px; background: var(--rest); color: var(--on-rest); font-weight: 650; }
 .pause small { font-size: .9375rem; font-weight: 500; flex-basis: 100%; padding-left: 30px; }
 time { display: inline-flex; align-items: center; gap: 5px; padding: 1px 7px; border-radius: 6px; background: var(--yellow); color: var(--on-yellow); font-size: .9em; vertical-align: baseline; }
 time .i { width: 1em; height: 1em; }
@@ -321,17 +322,40 @@ time .i { width: 1em; height: 1em; }
 /* Perfil */
 .face { overflow: hidden; }
 .face img { width: 100%; height: 100%; object-fit: cover; }
-.me-btn { display: flex; align-items: center; gap: 10px; min-height: 48px; max-width: 55%; color: #fff; font-weight: 650; font-size: 1.0625rem; }
-.me-btn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.me-btn .face { width: 44px; height: 44px; font-size: 1.125rem; }
-.menu .profile { display: flex; align-items: center; gap: 16px; padding: 4px 0 12px; }
+.me-btn { flex: none; display: block; color: #fff; text-decoration: none; }
+.me-btn .face { width: 48px; height: 48px; font-size: 1.25rem; }
+.profile { display: flex; align-items: center; gap: 16px; padding: 4px 0 12px; }
 .profile > div { flex: 1; min-width: 0; }
-.menu .profile label { min-height: 0; }
+.profile label { min-height: 0; }
 .me-photo .face { width: 84px; height: 84px; font-size: 2.25rem; }
 .me-photo i { position: absolute; right: -4px; bottom: -4px; width: 34px; height: 34px; display: grid; place-items: center; border-radius: 50%; background: var(--blue); color: #fff; border: 3px solid var(--paper); font-size: .875rem; }
-.menu .me-name { gap: 6px; }
-.menu .me-name input[name] { position: static; opacity: 1; flex: 1; min-width: 0; width: 100%; height: 44px; padding: 0; border: 0; border-bottom: 2px solid var(--line); border-radius: 0; background: none; font-size: 1.375rem; font-weight: 750; -webkit-appearance: none; appearance: none; }
-.menu .me-name input[name]:focus { outline: none; border-color: var(--link); }
+.me-name { gap: 6px; }
+.me-name input[name] { position: static; opacity: 1; flex: 1; min-width: 0; width: 100%; height: 44px; padding: 0; border: 0; border-bottom: 2px solid var(--line); border-radius: 0; background: none; font-size: 1.375rem; font-weight: 750; -webkit-appearance: none; appearance: none; }
+.me-name input[name]:focus { outline: none; border-color: var(--link); }
 .me-name .i { color: var(--link); }
 .profile p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+.profile label { position: relative; display: flex; align-items: center; cursor: pointer; }
+.profile p { color: var(--soft); margin-top: 6px; }
+.profile-page { height: var(--h); overflow-y: auto; overscroll-behavior: contain; background: var(--paper); padding: calc(var(--top) + 8px) 20px 20px; display: flex; flex-direction: column; }
+.profile-page > * { flex: none; }
+.profile-page .back { background: none; color: var(--ink); margin: 0 0 4px -12px; font-size: 1.35rem; }
+.profile-page h2 { margin-top: 20px; font-size: 1.375rem; font-weight: 800; letter-spacing: -.02em; }
+.profile-page ul { list-style: none; margin: 4px 0 0; padding: 0 0 12px; border-bottom: 1px solid var(--line); }
+.profile-page .menu { padding: 8px 0 0; }
+.me-photo .face { width: 92px; height: 92px; }
+.invite { width: 100%; color: var(--link); }
+.invite .face { background: var(--mist); color: var(--link); }
+.crewed .trip { height: 308px; }
+.crewed .trip-in { padding-bottom: 66px; }
+.crew { position: absolute; left: 18px; bottom: 10px; display: flex; align-items: center; min-height: 48px; }
+.crew .face { flex: none; width: 36px; height: 36px; display: grid; place-items: center; border-radius: 50%; border: 2px solid #14203D; background: var(--yellow); color: var(--on-yellow); font-weight: 750; font-size: .9375rem; }
+.crew .face + .face { margin-left: -8px; }
+.crew .add { background: var(--blue); color: #fff; }
+
+/* Hojas con botón: el botón siempre abajo, con el mismo margen por todos lados */
+.edit-form { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.edit-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 4px 20px 0; display: grid; gap: 16px; align-content: start; }
+.edit-foot { flex: none; padding: 20px; }
+.sheet:not(.tall) .sheet-body { padding-bottom: 20px; }
