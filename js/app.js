@@ -394,7 +394,7 @@ function reorder(t, day, ids) {
 
 /* ---------- Mapa ---------- */
 let map = null, meDot = null;
-function destroyMap() { map?.remove(); map = null; meDot = null; }
+function destroyMap() { if (map) { map._animatingZoom = false; map.remove(); } map = null; meDot = null; }
 const PIN = 56;
 // Cada foto va encima de su punto. Si dos se pisan se separan, y una línea une cada una con su sitio.
 function spreadPins(pins) {
@@ -434,7 +434,7 @@ function renderMap(t) {
   });
   const spread = () => spreadPins(pins);
   map.on('zoomend', spread);
-  if (ll.length) map.fitBounds(ll, { paddingTopLeft: [48, 88], paddingBottomRight: [48, 40], maxZoom: 16 });
+  if (ll.length) map.fitBounds(ll, { paddingTopLeft: [48, 88], paddingBottomRight: [48, 40], maxZoom: 16, animate: false });
   spread();
   if (!pts.length) { const n = $('.map-note'); n.hidden = false; n.textContent = 'Los sitios que añadas aparecerán aquí.'; }
   paintMe();
@@ -989,10 +989,17 @@ const acts = {
       <button data-act="edit-trip">${icon('calendar')}Cambiar nombre o fechas</button>
       ${cur().stops.some((s) => s.day && s.time) ? `<button data-act="alarm-all">${icon('bell')}Pasar todas las entradas al Calendario</button>` : ''}
       <button data-act="backup-trip">${icon('download')}Enviar o guardar una copia</button>
-      <button class="danger" data-act="del-trip">${icon('trash')}${cloud.info(cur().id)?.mine === false ? 'Salir del viaje' : 'Eliminar viaje'}</button>
+      <button class="danger" data-act="ask-del">${icon('trash')}${cloud.info(cur().id)?.mine === false ? 'Salir del viaje' : 'Eliminar viaje'}</button>
       ${goers(cur()).length > 1 && cloud.info(cur().id)?.mine ? '<p>Si lo eliminas, desaparece también para los demás.</p>' : ''}</div>`),
   'edit-trip': () => openTripForm(cur()),
   'backup-trip': () => backup([cur()], 'viaje-' + (norm(cur().name).replace(/[^a-z0-9]+/g, '-') || 'copia')),
+  'ask-del': () => {
+    const t = cur(), out = cloud.info(t.id)?.mine === false, more = goers(t).length > 1, n = t.stops.length;
+    const what = out ? 'Dejarás de verlo. Para volver a entrar, tendrán que aceptarte otra vez.'
+      : `Se ${n === 1 ? 'borrará' : 'borrarán'} ${n ? `${n === 1 ? 'su sitio' : `sus ${n} sitios`}, con las notas y las horas` : 'sus fechas'}.${more ? ' También desaparecerá para los demás.' : ''}`;
+    openSheet(`<div class="sheet-head"><h2>${out ? `¿Salir de ${esc(t.name)}?` : `¿Eliminar ${esc(t.name)}?`}</h2></div>
+      <div class="confirm"><p>${what}</p><button class="btn red wide" data-act="del-trip">${out ? 'Salir del viaje' : 'Eliminar viaje'}</button><button class="btn plain wide" data-act="close">Cancelar</button></div>`);
+  },
   'del-trip': () => {
     const t = cur(), i = state.trips.indexOf(t);
     const s = cloud.info(t.id);

@@ -7,12 +7,12 @@
   --blue: #1740D6; --blue-deep: #0F2EA3; --yellow: #FFCB1F; --on-yellow: #14203D;
   --ink: #14203D; --soft: #56617D; --paper: #FFFFFF; --mist: #EDF1F8; --line: #D8DFEC; --link: #1740D6; --red: #C4242B;
   --h: 100dvh; /* alto real; app.js lo corrige en la app instalada */
-  --rest: #FFF3C4; --on-rest: #5A4700;
+  --rest: #FFF3C4; --on-rest: #5A4700; --pick: #F2D468;
   --out: cubic-bezier(.22, 1, .36, 1);
   --top: env(safe-area-inset-top, 0px); --bot: env(safe-area-inset-bottom, 0px);
 }
 @media (prefers-color-scheme: dark) {
-  :root { --ink: #F1F4FC; --soft: #A5B0CB; --paper: #0D1530; --mist: #19244A; --line: #2A3764; --link: #9DB4FF; --red: #FF8A8A; --rest: #2F2B1C; --on-rest: #F3DD95; --blue-deep: #0C2584; }
+  :root { --ink: #F1F4FC; --soft: #A5B0CB; --paper: #0D1530; --mist: #19244A; --line: #2A3764; --link: #9DB4FF; --red: #FF8A8A; --rest: #2F2B1C; --on-rest: #F3DD95; --pick: #6B5A1E; --blue-deep: #0C2584; }
 }
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -196,7 +196,8 @@ time { font-weight: 800; font-variant-numeric: tabular-nums; margin-right: 8px; 
 .links a { color: var(--link); font-weight: 600; padding: 12px 0; text-underline-offset: 3px; }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px !important; }
 .chips button { min-height: 48px; padding: 0 16px; border-radius: 8px; background: var(--mist); font-weight: 600; }
-.chips button[aria-pressed=true] { background: var(--blue); color: #fff; }
+/* Elegir no es lo mismo que pulsar: lo elegido va en amarillo suave; el azul queda para las acciones. */
+.chips button[aria-pressed=true] { background: var(--rest); color: var(--on-rest); box-shadow: inset 0 0 0 2px var(--pick); }
 .field { display: grid; gap: 8px; }
 .field span { font-weight: 600; }
 .field input, .field textarea { width: 100%; min-height: 48px; padding: 16px 16px;  border: 1.5px solid var(--line); border-radius: 16px; background: var(--paper); resize: vertical; -webkit-appearance: none; appearance: none; }
@@ -234,8 +235,8 @@ time { font-weight: 800; font-variant-numeric: tabular-nums; margin-right: 8px; 
 .cal-grid small { color: var(--soft); padding: 4px 0;  }
 .cal-grid button { height: 48px; text-align: center; font-weight: 600; font-variant-numeric: tabular-nums; }
 .cal-grid .now { color: var(--link); font-weight: 800; }
-.cal-grid .in { background: var(--mist); }
-.cal-grid .a, .cal-grid .b { background: var(--blue); color: #fff; font-weight: 800; }
+.cal-grid .in { background: var(--rest); color: var(--on-rest); }
+.cal-grid .a, .cal-grid .b { background: var(--pick); color: var(--on-rest); font-weight: 800; }
 .cal-grid .a { border-radius: 16px 0 0 16px; }
 .cal-grid .b { border-radius: 0 16px 16px 0; }
 .cal-grid .a.b { border-radius: 16px; }
@@ -406,3 +407,7 @@ time .i, .wx .i, .leg .i, .me-photo > i .i, .crew .add .i { width: 16px; height:
 .me-photo > div { flex: 1; display: grid; gap: 8px; }
 .me-photo label { position: relative; cursor: pointer; }
 .edit-body .field { margin-top: 8px; }
+
+.confirm { padding: 0 24px 24px; display: grid; gap: 8px; }
+.confirm p { color: var(--soft); margin-bottom: 16px; }
+.btn.red { background: #C4242B; color: #fff; }
