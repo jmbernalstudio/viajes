@@ -120,34 +120,57 @@ const when = (t) => {
   if (t.to < n) return 'Terminado';
   if (t.from <= n) return `Día ${diffDays(t.from, n) + 1} de ${diffDays(t.from, t.to) + 1}`;
   const d = diffDays(n, t.from);
-  return d === 1 ? 'Mañana' : `Faltan ${d} días`;
+  return d === 1 ? 'Mañana' : `En ${d} días`;
 };
+const shareBtn = (t, soft) => {
+  const n = asking(t).length;
+  return `<button class="round share${soft ? ' soft' : ''}" data-act="share" data-id="${t.id}" aria-label="Compartir ${esc(t.name)}${n ? `. ${n === 1 ? 'Una persona pide' : `${n} personas piden`} entrar` : ''}">${icon('download')}${n ? `<i>${n}</i>` : ''}</button>`;
+};
+const crew = (t) => {
+  const l = goers(t).length ? goers(t) : [cloud.user()].filter(Boolean);
+  return l.length ? `<span class="crew" role="img" aria-label="${l.length > 1 ? 'Vais' : 'Va'} ${esc(names(l))}">${l.slice(0, 4).map(face).join('')}${l.length > 4 ? `<b class="face">+${l.length - 4}</b>` : ''}</span>` : '';
+};
+const bigTrip = (t) => `<div class="trip-card"><a class="trip" href="#/v/${t.id}">${photo(t.photo)}<span class="trip-in">
+  <span class="trip-when">${when(t)}</span><span class="trip-name"><strong>${esc(t.name)}</strong><span>${fmtRange(t.from, t.to)}</span></span>${crew(t)}</span></a>${shareBtn(t)}</div>`;
+const rowTrip = (t, past) => {
+  const n = t.stops.length, done = t.stops.filter((x) => x.done).length;
+  const more = !past ? when(t) : !n ? 'Sin sitios' : `${done} de ${n} ${n === 1 ? 'sitio visitado' : 'sitios visitados'}`;
+  return `<div class="trip-row"><a href="#/v/${t.id}"><span class="ph">${photo(t.photo, '', true)}</span><span class="txt"><strong>${esc(t.name)}</strong><span>${fmtRange(t.from, t.to)}</span><span>${more}</span></span></a>${shareBtn(t, true)}</div>`;
+};
+// Lo que se lee bajo el saludo.
+function news(next, past) {
+  if (ui.past) return past.length ? `Has hecho ${past.length} ${past.length === 1 ? 'viaje' : 'viajes'}` : 'Aquí se guardan tus viajes';
+  if (!next.length) return '¿A dónde vas ahora?';
+  const t = next[0], d = diffDays(today(), t.from);
+  return d <= 0 ? `Estás de viaje en ${t.name}` : d === 1 ? `Mañana te vas a ${t.name}` : `Te vas a ${t.name} en ${d} días`;
+}
 function renderHome() {
   document.title = 'Viajes';
-  const n = today();
-  const list = [...state.trips].sort((a, b) => (a.to < n) - (b.to < n) || (a.to < n ? b.from.localeCompare(a.from) : a.from.localeCompare(b.from)));
-  if (!cloud.user() && !list.length && !ui.guest) return renderAuth();
+  const n = today(), u = cloud.user(), y = $('.home-list')?.scrollTop;
+  const next = state.trips.filter((t) => t.to >= n).sort((a, b) => a.from.localeCompare(b.from));
+  const past = state.trips.filter((t) => t.to < n).sort((a, b) => b.from.localeCompare(a.from));
+  if (!u && !state.trips.length && !ui.guest) return renderAuth();
+  const years = [...new Set(past.map((t) => t.from.slice(0, 4)))];
+  const empty = (h, p) => `<div class="home-empty"><h2>${h}</h2><p>${p}</p></div>`;
+  const list = ui.past
+    ? past.length ? years.map((a) => `<h2>${a}</h2>${past.filter((t) => t.from.startsWith(a)).map((t) => rowTrip(t, true)).join('')}`).join('') : empty('Todavía ninguno', 'Cuando termine un viaje, pasará aquí solo, con sus sitios y sus fotos.')
+    : next.length ? bigTrip(next[0]) + (next.length > 1 ? `<h2>Después</h2>${next.slice(1).map((t) => rowTrip(t)).join('')}` : '')
+      : empty('¿A dónde vas?', 'Pon la ciudad y las fechas. Luego añades lo que quieres ver y lo repartes por días.');
   app.innerHTML = `<div class="home">
-    <header class="home-top"><h1>Viajes</h1>
-      ${cloud.user() ? `<a class="me-btn" href="#/perfil" aria-label="Tu perfil, ${esc(cloud.user().name)}">${face(cloud.user())}</a>` : `<button class="round" data-act="home-menu" aria-label="Opciones">${icon('more')}</button>`}</header>
+    <header class="home-top">
+      ${u ? `<a class="me-btn" href="#/perfil" aria-label="Mi perfil">${face(u)}</a>` : ''}
+      <div><h1>${u ? `Hola, ${esc(u.name)}` : 'Viajes'}</h1><p>${esc(news(next, past))}</p></div>
+      ${u ? '' : `<button class="round soft" data-act="home-menu" aria-label="Opciones">${icon('more')}</button>`}</header>
+    ${state.trips.length ? `<div class="seg wide" role="group" aria-label="Qué viajes ver">${[[0, 'Próximos'], [1, 'Pasados']].map(([k, t]) => `<button data-act="home-tab" data-past="${k}" aria-pressed="${!!ui.past === !!k}">${t}</button>`).join('')}</div>` : ''}
     <main class="home-list">
-      ${cloud.user() ? '' : `<button class="notice" data-act="account"><strong>Tus viajes solo están en este móvil</strong><span>Entra con tu correo para no perderlos</span></button>`}
-      ${(state.waiting || []).map((w) => `<div class="notice wait"><strong>${esc(w.name)}</strong><span>Esperando a que ${esc(w.by)} te deje entrar</span></div>`).join('')}
-      ${list.length ? list.map((t) => {
-        const done = t.stops.filter((s) => s.done).length;
-        const ask = asking(t).length;
-        return `<div class="trip-card${cloud.user() ? ' crewed' : ''}"><a class="trip" href="#/v/${t.id}">${photo(t.photo)}<span class="trip-in">
-          <span class="trip-when">${when(t)}</span>
-          <strong>${esc(t.name)}</strong>
-          <span>${fmtRange(t.from, t.to)}</span>
-          <span>${t.stops.length ? `${done} de ${t.stops.length} ${t.stops.length === 1 ? 'sitio visitado' : 'sitios visitados'}` : 'Sin sitios todavía'}</span>
-        </span></a>${cloud.user() ? `<button class="crew" data-act="share" data-id="${t.id}" aria-label="Quiénes vais a ${esc(t.name)}: ${esc(names(goers(t)))}. Invitar">${(goers(t).length ? goers(t) : [cloud.user()]).slice(0, 5).map(face).join('')}<b class="face add">${icon('plus')}</b></button>` : ''}<button class="round share" data-act="share" data-id="${t.id}" aria-label="Compartir ${esc(t.name)}">${icon('download')}${ask ? `<i>${ask}</i>` : ''}</button></div>`;
-      }).join('') : `<div class="home-empty"><h2>¿A dónde vas?</h2>
-        <p>Pon la ciudad y las fechas. Luego añades lo que quieres ver y lo repartes por días.</p>
-        <p class="home-note">${cloud.user() ? '' : navigator.standalone ? '¿Lo creaste en Safari? Ábrelo allí: el icono y Safari guardan por separado.' : navigator.standalone === false ? '¿Lo creaste desde el icono de la pantalla de inicio? Ábrelo desde ahí: el icono y Safari guardan por separado.' : ''}</p></div>`}
+      ${u ? '' : `<button class="notice" data-act="account"><strong>Tus viajes solo están en este móvil</strong><span>Entra con tu correo para no perderlos</span></button>`}
+      ${ui.past ? '' : (state.waiting || []).map((w) => `<div class="notice wait"><strong>${esc(w.name)}</strong><span>Esperando a que ${esc(w.by)} te deje entrar</span></div>`).join('')}
+      ${list}
+      ${state.trips.length || u ? '' : `<p class="home-note">${navigator.standalone ? '¿Lo creaste en Safari? Ábrelo allí: el icono y Safari guardan por separado.' : navigator.standalone === false ? '¿Lo creaste desde el icono de la pantalla de inicio? Ábrelo desde ahí: el icono y Safari guardan por separado.' : ''}</p>`}
     </main>
-    <footer class="home-foot"><button class="btn yellow" data-act="new-trip">${icon('plus')}Crear viaje</button></footer>
+    <footer class="home-foot"><button class="btn blue" data-act="new-trip">${icon('plus')}Crear viaje</button></footer>
   </div>`;
+  if (y) $('.home-list').scrollTop = y;
 }
 
 /* ---------- Perfil ---------- */
@@ -976,6 +999,7 @@ const acts = {
   close: closeSheet,
   'new-trip': () => openTripForm(),
   'home-menu': () => { openSheet(`<div class="menu"><button data-act="account">${icon('user')}Entrar o crear cuenta</button>${options()}</div>`); wireRestore(); },
+  'home-tab': (b) => { ui.past = b.dataset.past === '1'; $('.home-list').scrollTop = 0; renderHome(); },
   invite: () => {
     const n = today(), l = state.trips.filter((t) => t.to >= n);
     if (!l.length) return openTripForm();
@@ -1142,7 +1166,7 @@ async function boot() {
   try { await load(); } catch {
     app.innerHTML = `<div class="home"><div class="home-list"><div class="home-empty"><h2>No he podido abrir tus viajes</h2>
       <p>Siguen guardados. El móvil no me deja leerlos ahora mismo.</p></div></div>
-      <footer class="home-foot"><button class="btn yellow" data-act="retry">Volver a intentarlo</button></footer></div>`;
+      <footer class="home-foot"><button class="btn blue" data-act="retry">Volver a intentarlo</button></footer></div>`;
     return;
   }
   onSave(() => cloud.later());

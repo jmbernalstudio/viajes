@@ -50,9 +50,8 @@ img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .round.soft { background: var(--mist); color: var(--ink); }
 
 /* Inicio */
-.home { background: var(--blue); height: var(--h); display: flex; flex-direction: column; color: #fff; }
-.home-top { display: flex; align-items: center; justify-content: space-between; padding: calc(var(--top) + 16px) 24px 16px; }
-.home-top h1 { }
+.home { background: var(--paper); height: var(--h); display: flex; flex-direction: column; }
+.home-top { flex: none; display: flex; align-items: center; gap: 16px; padding: calc(var(--top) + 16px) 24px 16px; }
 .home-list { flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 4px 24px 24px; display: flex; flex-direction: column; gap: 16px; }
 .home-foot { padding: 24px; }
 .home-foot .btn { width: 100%; }
@@ -61,7 +60,6 @@ img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .trip > img, .trip > .nophoto { position: absolute; inset: 0; }
 .trip > .nophoto { background: var(--blue-deep); color: #fff; }
 .trip-in { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: flex-end; padding: 16px; background: linear-gradient(to top, rgb(8 16 52 / .88), rgb(8 16 52 / .45) 50%, transparent 78%); }
-.trip-in strong { margin-bottom: 4px; }
 .trip-when { position: absolute; top: 16px; left: 16px; background: var(--yellow); color: var(--on-yellow); font-weight: 600;  padding: 4px 16px; border-radius: 8px; }
 .home-empty { margin: auto 0; }
 .home-empty h2 { margin-bottom: 16px; }
@@ -276,7 +274,7 @@ time .i { width: 1em; height: 1em; }
 .alarm:empty { display: none; }
 .alarm .btn { margin-top: 16px; }
 .hint { color: var(--soft);  margin-top: 8px; }
-.home-note { margin-top: 24px;  color: #DCE4FF; }
+.home-note { margin-top: 24px;  color: var(--soft); }
 .home-note:empty { display: none; }
 
 /* Cuenta y gente */
@@ -288,7 +286,7 @@ time .i { width: 1em; height: 1em; }
 .top-row { gap: 8px; }
 .top-row .gap { flex: 1; }
 .notice { flex: none; display: grid; gap: 2px; padding: 16px 16px; border-radius: 16px; background: var(--yellow); color: var(--on-yellow); }
-.notice.wait { background: var(--blue-deep); color: #fff; }
+.notice.wait { background: var(--mist); color: var(--ink); }
 .who { position: relative; z-index: 1; display: flex; align-items: center; min-height: 48px; margin: -16px 24px 4px; color: #fff; font-weight: 600;  min-width: 0; }
 .face { flex: none; width: 32px; height: 32px; display: grid; place-items: center; border-radius: 50%; background: var(--yellow); color: var(--on-yellow); font-weight: 800;  }
 .who .face + .face { margin-left: -4px; box-shadow: 0 0 0 2px #1B2450; }
@@ -296,8 +294,7 @@ time .i { width: 1em; height: 1em; }
 .gate .home-list { justify-content: center; padding: calc(var(--top) + 24px) 24px calc(var(--bot) + 24px); }
 .gate .home-list > * { flex: none; }
 .gate h1 { text-wrap: balance; }
-.gate p {  }
-.card { padding: 24px; border-radius: 24px; background: var(--paper); color: var(--ink); }
+.card { padding: 24px; border-radius: 24px; background: var(--mist); color: var(--ink); }
 .auth { display: grid; gap: 16px; }
 .auth .hint, .people .hint {  margin: 0; }
 .auth-error { color: var(--red); font-weight: 600;  }
@@ -343,12 +340,6 @@ time .i { width: 1em; height: 1em; }
 .profile-page .menu { padding: 8px 0 0; }
 .invite { width: 100%; color: var(--link); }
 .invite .face { background: var(--mist); color: var(--link); }
-.crewed .trip { height: 304px; }
-.crewed .trip-in { padding-bottom: 72px; }
-.crew { position: absolute; left: 16px; bottom: 8px; display: flex; align-items: center; min-height: 48px; }
-.crew .face { flex: none; width: 40px; height: 40px; display: grid; place-items: center; border-radius: 50%; border: 2px solid #14203D; background: var(--yellow); color: var(--on-yellow); font-weight: 800;  }
-.crew .face + .face { margin-left: -8px; }
-.crew .add { background: var(--blue); color: #fff; }
 
 /* Hojas con botón: el botón siempre abajo, con el mismo margen por todos lados */
 .edit-form { flex: 1; min-height: 0; display: flex; flex-direction: column; }
@@ -379,8 +370,7 @@ small, .i { flex: none; }
 .day b, .num, .mk b, .face, .round > i { line-height: 1; }
 .nophoto .i { width: 24px; height: 24px; }
 .stop.big .nophoto .i, .hero .nophoto .i { width: 40px; height: 40px; }
-time .i, .wx .i, .leg .i, .me-photo > i .i, .crew .add .i { width: 16px; height: 16px; }
-.trip-in strong { margin-bottom: 8px; }
+time .i, .wx .i, .leg .i, .me-photo > i .i { width: 16px; height: 16px; }
 .home-note { font-size: 1rem; }
 .btn.plain.danger { color: var(--red); }
 .btn { padding: 0 16px; }
@@ -411,3 +401,33 @@ time .i, .wx .i, .leg .i, .me-photo > i .i, .crew .add .i { width: 16px; height:
 .confirm { padding: 0 24px 24px; display: grid; gap: 8px; }
 .confirm p { color: var(--soft); margin-bottom: 16px; }
 .btn.red { background: #C4242B; color: #fff; }
+
+/* Inicio: saludo, próximo viaje en grande y los demás en lista */
+.home-top > div { flex: 1; min-width: 0; }
+.home-top h1 { font-size: var(--t2); line-height: 1.3334; font-stretch: 100%; letter-spacing: -.02em; }
+.home-top h1, .home-top p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.home-top p { color: var(--soft); }
+.home:not(.gate) .home-foot { flex: none; border-top: 1px solid var(--line); }
+.home > .seg.wide { flex: none; margin: 0 24px 16px; }
+.seg.wide button { flex: 1; justify-content: center; }
+.home:not(.gate) .home-list { padding: 0 24px 24px; }
+.home-list > h2 { font-size: var(--t2); margin-top: 8px; }
+.home-list > h2:first-child { margin-top: 0; }
+.home-empty p { color: var(--soft); }
+.trip-card .trip { height: 272px; }
+.trip-in { flex-direction: row; align-items: flex-end; justify-content: space-between; gap: 8px; color: #fff; }
+.trip-name { min-width: 0; display: grid; }
+.crew { flex: none; display: flex; }
+.crew .face { width: 40px; height: 40px; border: 2px solid #14203D; }
+.crew .face + .face { margin-left: -8px; }
+.trip-card .share { background: rgb(13 21 48 / .7); }
+.trip-row { flex: none; display: flex; align-items: center; gap: 16px; }
+.trip-row > a { flex: 1; min-width: 0; display: flex; align-items: center; gap: 16px; color: inherit; text-decoration: none; }
+.trip-row .ph { width: 80px; height: 80px; border-radius: 16px; }
+.trip-row .txt { gap: 0; }
+.trip-row strong { font-size: var(--t2); line-height: 1.3334; font-weight: 800; letter-spacing: -.02em; -webkit-line-clamp: 1; }
+.trip-row .txt > span { -webkit-line-clamp: 1; }
+/* La hora y la batería del iPhone salen en blanco: aquí llevan fondo oscuro para que se lean. */
+.home::before, .profile-page::before { content: ''; position: fixed; inset: 0 0 auto; height: var(--top); background: #14203D; z-index: 2; }
+.trip-in strong { font-weight: 800; }
+.card .btn.plain { background: var(--paper); }
