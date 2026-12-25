@@ -22,7 +22,10 @@ y abrir http://localhost:8000
 | --- | --- |
 | `js/app.js` | Pantallas y acciones |
 | `js/api.js` | Wikipedia, OpenStreetMap y Open-Meteo |
-| `js/store.js` | Guardado en el móvil (IndexedDB) y copias |
+| `js/store.js` | Guardado en el móvil, por duplicado, y copias |
+| `js/cloud.js` | Cuenta, sincronización y viajes compartidos |
+| `js/time.js` | Puesta de sol y avisos de calendario |
+| `supabase/` | Tablas, permisos y la función de registro |
 | `js/geo.js` | Ubicación |
 | `js/util.js` | Fechas, distancias y orden por cercanía |
 | `sw.js` | Uso sin conexión |
@@ -35,6 +38,12 @@ y abrir http://localhost:8000
 
 Ninguna necesita clave. Si la app crece o se cobra por ella, habrá que contratar mapas, buscador y tiempo, porque estos servicios gratuitos limitan el uso.
 
-Los viajes se guardan solo en el móvil de cada persona; no se suben a este repositorio.
+## Cuentas
+
+Los viajes se guardan en el móvil y, si hay sesión, en Supabase (proyecto `viajes`). Se entra con correo y contraseña, sin enviar correos. Quien crea un viaje aprueba a quien pide entrar con el enlace. La clave que aparece en `js/cloud.js` es pública a propósito: los permisos están en `supabase/esquema.sql`.
+
+El plan gratuito de Supabase puede pausar el proyecto si pasa días sin uso; se reactiva desde su panel y los viajes siguen en cada móvil mientras tanto.
+
+Los viajes no se suben nunca a este repositorio.
 
 Incluye Leaflet (BSD-2), iconos Phosphor (MIT) y la tipografía Archivo (OFL).

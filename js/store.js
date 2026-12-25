@@ -30,7 +30,7 @@ const write = (v) => tx('readwrite', (s) => s.put(v, 'state'));
 const own = (src) => typeof src === 'string' && src.startsWith('data:');
 const readCopy = () => { try { const v = JSON.parse(localStorage.getItem(COPY)); return Array.isArray(v?.trips) ? v : null; } catch { return null; } };
 function writeCopy(v) {
-  const slim = { ...v, trips: v.trips.map(({ ideas, cities, ...t }) => ({ ...t, photo: own(t.photo) ? null : t.photo,
+  const slim = { ...v, trash: undefined, sync: Object.fromEntries(Object.entries(v.sync || {}).map(([k, { base, ...x }]) => [k, x])), trips: v.trips.map(({ ideas, cities, ...t }) => ({ ...t, photo: own(t.photo) ? null : t.photo,
     cities: cities?.map(({ ideas: _, ...c }) => c), stops: t.stops.map((s) => (own(s.photo) ? { ...s, photo: null, ownPhoto: true } : s)) })) };
   try { localStorage.setItem(COPY, JSON.stringify(slim)); return true; } catch { return false; }
 }
@@ -62,8 +62,11 @@ export const isStale = () => ready && (readCopy()?.savedAt || 0) > (state.savedA
 let failed = () => {};
 export const onSaveError = (fn) => { failed = fn; };
 let queue = Promise.resolve();
-export function save() {
+let after = () => {};
+export const onSave = (fn) => { after = fn; };
+export function save(quiet) {
   if (!ready) return queue;
+  if (!quiet) after();
   state.savedAt = Date.now();
   const copy = JSON.parse(JSON.stringify(state));
   const kept = writeCopy(copy);
@@ -86,20 +89,25 @@ function parseCities(t) {
   return { cities, base };
 }
 
-// Una copia puede venir de cualquier sitio: se reconstruye campo a campo.
-export function parseBackup(text) {
-  const data = JSON.parse(text);
-  if (data?.app !== 'viajes' || !Array.isArray(data.trips)) throw new Error('formato');
-  return data.trips.filter((t) => DAY.test(t?.from) && DAY.test(t?.to) && t.from <= t.to && num(t.lat) !== null && num(t.lon) !== null).map((t) => ({
-    id: str(t.id, 40).replace(/[^\w-]/g, '') || 'v' + Math.random().toString(36).slice(2),
-    name: str(t.name, 80) || 'Viaje', country: str(t.country, 80), lat: t.lat, lon: t.lon,
+// Un viaje puede venir de una copia o de otra persona: se reconstruye campo a campo.
+// keep conserva los identificadores, para reconocer cada sitio entre dispositivos.
+const ident = (v, min = 1) => (new RegExp(`^[\\w-]{${min},40}$`).test(v) ? v : Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4));
+export function cleanTrip(t, keep) {
+  if (!(DAY.test(t?.from) && DAY.test(t?.to) && t.from <= t.to && num(t.lat) !== null && num(t.lon) !== null)) return null;
+  return {
+    id: ident(t.id, 6), name: str(t.name, 80) || 'Viaje', country: str(t.country, 80), lat: t.lat, lon: t.lon,
     from: t.from, to: t.to, photo: img(t.photo), tz: zone(t.tz), ...parseCities(t),
-    stops: (Array.isArray(t.stops) ? t.stops : []).map((s, i) => ({
-      id: 's' + i + Math.random().toString(36).slice(2), name: str(s.name, 120) || 'Sitio', desc: str(s.desc, 300), about: str(s.about, 3000),
+    stops: (Array.isArray(t.stops) ? t.stops : []).map((s) => ({
+      id: ident(keep ? s.id : null), name: str(s.name, 120) || 'Sitio', desc: str(s.desc, 300), about: str(s.about, 3000),
       lat: num(s.lat), lon: num(s.lon), photo: img(s.photo), kind: str(s.kind, 10),
       wiki: s.wiki && /^[a-z]{2,3}$/.test(s.wiki.lang) ? { lang: s.wiki.lang, title: str(s.wiki.title, 200) } : null,
       day: DAY.test(s.day) ? s.day : null, done: !!s.done, time: /^\d\d:\d\d$/.test(s.time) ? s.time : '', part: s.part === 't' || s.part === 'm' ? s.part : undefined,
       alarms: Array.isArray(s.alarms) ? s.alarms.filter((a) => [0, 30, 60, 120].includes(a)) : undefined, note: str(s.note, 2000),
     })),
-  }));
+  };
+}
+export function parseBackup(text) {
+  const data = JSON.parse(text);
+  if (data?.app !== 'viajes' || !Array.isArray(data.trips)) throw new Error('formato');
+  return data.trips.map((t) => cleanTrip(t)).filter(Boolean);
 }

@@ -264,3 +264,39 @@ time .i { width: 1em; height: 1em; }
 .hint { color: var(--soft); font-size: .9375rem; margin-top: 8px; }
 .home-note { margin-top: 20px; font-size: 1rem !important; color: #DCE4FF; }
 .home-note:empty { display: none; }
+
+/* Cuenta y gente */
+.trip-card { position: relative; flex: none; }
+.share { position: relative; }
+.trip-card .share { position: absolute; top: 12px; right: 12px; }
+.round > i { position: absolute; top: -2px; right: -2px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px; background: var(--yellow); color: var(--on-yellow); font: 750 .8125rem/20px Archivo, sans-serif; text-align: center; }
+.top-row .round { position: relative; }
+.top-row { gap: 8px; }
+.top-row .gap { flex: 1; }
+.notice { flex: none; display: grid; gap: 2px; padding: 14px 16px; border-radius: 14px; background: var(--yellow); color: var(--on-yellow); }
+.notice.wait { background: var(--blue-deep); color: #fff; }
+.who { position: relative; z-index: 1; display: flex; align-items: center; min-height: 44px; margin: -14px 20px 4px; color: #fff; font-weight: 550; font-size: .9375rem; min-width: 0; }
+.who b, .person > b { flex: none; width: 28px; height: 28px; display: grid; place-items: center; border-radius: 50%; background: var(--yellow); color: var(--on-yellow); font-weight: 750; font-size: .875rem; }
+.who b + b { margin-left: -5px; box-shadow: 0 0 0 2px #1B2450; }
+.who span { margin-left: 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gate .home-list { justify-content: center; padding: calc(var(--top) + 24px) 20px calc(var(--bot) + 24px); }
+.gate .home-list > * { flex: none; }
+.gate h1 { font-size: 2.75rem; line-height: 1; font-weight: 800; font-stretch: 100%; letter-spacing: -.03em; text-wrap: balance; }
+.gate p { font-size: 1.0625rem; }
+.card { padding: 20px; border-radius: 20px; background: var(--paper); color: var(--ink); }
+.auth { display: grid; gap: 14px; }
+.auth .hint, .people .hint { font-size: .9375rem; margin: 0; }
+.auth-error { color: var(--red); font-weight: 600; font-size: 1rem !important; }
+.auth-error:empty { display: none; }
+.auth-why { margin-bottom: 16px; color: var(--soft); }
+.btn.link { color: var(--link); min-height: 44px; }
+.btn.link.light { color: #fff; }
+.people { display: grid; gap: 12px; align-content: start; }
+.people ul { list-style: none; margin: 0; padding: 0; }
+.person { display: flex; align-items: center; gap: 12px; min-height: 60px; }
+.person > b { width: 40px; height: 40px; font-size: 1.0625rem; }
+.person > span { flex: 1; min-width: 0; display: grid; }
+.person strong, .person small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.person small { color: var(--soft); font-size: .875rem; }
+.person .btn { padding: 0 14px; min-height: 44px; }
+.trip-card .trip { display: block; }
