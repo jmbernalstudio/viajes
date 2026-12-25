@@ -431,3 +431,13 @@ time .i, .wx .i, .leg .i, .me-photo > i .i { width: 16px; height: 16px; }
 .home::before, .profile-page::before { content: ''; position: fixed; inset: 0 0 auto; height: var(--top); background: #14203D; z-index: 2; }
 .trip-in strong { font-weight: 800; }
 .card .btn.plain { background: var(--paper); }
+
+/* Información del día, separada del plan por un corte ancho */
+.day-head { position: relative; margin: 0 -24px 24px; padding: 0 24px 40px; }
+.day-head::after { content: ''; position: absolute; inset: auto 0 0; height: 16px; background: var(--mist); }
+.day-head p { margin: 0; }
+.day-head .wx .i { width: 24px; height: 24px; }
+.day-head .wx + .wx { margin-top: 8px; }
+.day-head .sun .i { color: #B26A00; }
+@media (prefers-color-scheme: dark) { .day-head .sun .i { color: var(--yellow); } }
+.empty { padding-top: 0; }
