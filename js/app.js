@@ -2,7 +2,7 @@ import { icon } from './icons.js';
 import * as api from './api.js';
 import * as geo from './geo.js';
 import { sunset, clock, ics } from './time.js';
-import { state, load, save, trip, parseBackup, onSaveError } from './store.js';
+import { state, load, save, trip, parseBackup, onSaveError, isStale } from './store.js';
 import { uid, esc, norm, today, addDays, daysOf, diffDays, fmtLong, fmtShort, fmtWeekday, fmtMonth, fmtRange, cap, dist, hasPos, fmtDist, fmtWalk, nearestOrder } from './util.js';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -126,7 +126,8 @@ function renderHome() {
           <span>${t.stops.length ? `${done} de ${t.stops.length} ${t.stops.length === 1 ? 'sitio visitado' : 'sitios visitados'}` : 'Sin sitios todavía'}</span>
         </span></a>`;
       }).join('') : `<div class="home-empty"><h2>¿A dónde vas?</h2>
-        <p>Pon la ciudad y las fechas. Luego añades lo que quieres ver y lo repartes por días.</p></div>`}
+        <p>Pon la ciudad y las fechas. Luego añades lo que quieres ver y lo repartes por días.</p>
+        <p class="home-note">${navigator.standalone ? '¿Lo creaste en Safari? Ábrelo allí: el icono y Safari guardan por separado.' : navigator.standalone === false ? '¿Lo creaste desde el icono de la pantalla de inicio? Ábrelo desde ahí: el icono y Safari guardan por separado.' : ''}</p></div>`}
     </main>
     <footer class="home-foot"><button class="btn yellow" data-act="new-trip">${icon('plus')}Crear viaje</button></footer>
   </div>`;
@@ -664,6 +665,7 @@ async function restore(file) {
 
 /* ---------- Acciones ---------- */
 const acts = {
+  retry: () => location.reload(),
   close: closeSheet,
   'new-trip': () => openTripForm(),
   'home-menu': () => {
@@ -815,13 +817,22 @@ geo.onGeo(() => {
 });
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) return geo.stop();
+  if (isStale() && !sheet.open) return location.reload();
   if (state.geo && ui.id) geo.start();
   if (ui.id && cur()) loadWeather(cur());
 });
 addEventListener('hashchange', () => { if (sheet.open && !sheet.classList.contains('out')) closeSheet(); else if (!sheet.open) route(); });
 
-await load();
-route();
+async function boot() {
+  try { await load(); } catch {
+    app.innerHTML = `<div class="home"><div class="home-list"><div class="home-empty"><h2>No he podido abrir tus viajes</h2>
+      <p>Siguen guardados. El móvil no me deja leerlos ahora mismo.</p></div></div>
+      <footer class="home-foot"><button class="btn yellow" data-act="retry">Volver a intentarlo</button></footer></div>`;
+    return;
+  }
+  route();
+}
+await boot();
 if (navigator.serviceWorker?.controller) {
   // Al publicar una versión nueva se ofrece en el momento, sin interrumpir.
   navigator.serviceWorker.addEventListener('controllerchange', () => toast('Hay una versión nueva.', { label: 'Actualizar', run: () => location.reload() }), { once: true });

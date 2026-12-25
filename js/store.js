@@ -1,13 +1,16 @@
-// Todo se guarda en el propio móvil (IndexedDB). Para pasar a una base de datos
-// en la nube basta con cambiar read() y write().
+// Todo se guarda en el propio móvil, por duplicado: IndexedDB (completo) y
+// localStorage (sin las fotos propias). Si uno falla o se vacía, se recupera del otro.
+const COPY = 'viajes-copia';
+const limit = (p, ms) => Promise.race([p, new Promise((_, ko) => setTimeout(() => ko(new Error('tiempo')), ms))]);
 const open = () => new Promise((ok, ko) => {
   const r = indexedDB.open('viajes', 1);
   r.onupgradeneeded = () => r.result.createObjectStore('kv');
-  r.onsuccess = () => ok(r.result);
+  r.onsuccess = () => { r.result.onclose = () => { db = null; }; ok(r.result); };
   r.onerror = () => ko(r.error);
+  r.onblocked = () => ko(new Error('ocupada'));
 });
-let db;
-const tx = async (mode, fn) => {
+let db = null;
+const once = async (mode, fn) => {
   db ??= await open();
   return new Promise((ok, ko) => {
     const t = db.transaction('kv', mode), r = fn(t.objectStore('kv'));
@@ -15,23 +18,56 @@ const tx = async (mode, fn) => {
     t.onerror = t.onabort = () => ko(t.error);
   });
 };
+// Safari corta a veces la conexión al volver a la app: se abre otra y se repite.
+const tx = async (mode, fn) => {
+  for (let i = 0; ; i++) {
+    try { return await limit(once(mode, fn), 3000); } catch (e) { db = null; if (i === 2) throw e; await new Promise((r) => setTimeout(r, 150)); }
+  }
+};
 const read = () => tx('readonly', (s) => s.get('state'));
 const write = (v) => tx('readwrite', (s) => s.put(v, 'state'));
 
-export const state = { trips: [], geo: false };
+const own = (src) => typeof src === 'string' && src.startsWith('data:');
+const readCopy = () => { try { const v = JSON.parse(localStorage.getItem(COPY)); return Array.isArray(v?.trips) ? v : null; } catch { return null; } };
+function writeCopy(v) {
+  const slim = { ...v, trips: v.trips.map(({ ideas, cities, ...t }) => ({ ...t, photo: own(t.photo) ? null : t.photo,
+    cities: cities?.map(({ ideas: _, ...c }) => c), stops: t.stops.map((s) => (own(s.photo) ? { ...s, photo: null, ownPhoto: true } : s)) })) };
+  try { localStorage.setItem(COPY, JSON.stringify(slim)); return true; } catch { return false; }
+}
 
+export const state = { trips: [], geo: false, savedAt: 0 };
+let ready = false;
+
+// Lanza un error si no se puede leer: nunca se confunde "no he podido leer" con "no hay viajes".
 export async function load() {
-  const saved = await read().catch(() => null);
-  if (saved) Object.assign(state, saved);
+  let full = null, broken = false;
+  try { full = await read(); } catch { broken = true; }
+  const copy = readCopy();
+  if (broken && !copy) throw new Error('lectura');
+  let best = full;
+  if (copy && (!full || (copy.savedAt || 0) > (full.savedAt || 0))) {
+    best = copy;
+    const photos = new Map((full?.trips || []).flatMap((t) => t.stops.map((s) => [s.id, s.photo])));
+    best.trips.forEach((t) => t.stops.forEach((s) => { if (s.ownPhoto) { s.photo = photos.get(s.id) || null; if (s.photo) delete s.ownPhoto; } }));
+  }
+  if (best) Object.assign(state, best);
+  ready = true;
+  // Se igualan las dos copias. Si no se pudo leer la completa, no se pisa.
+  if (best?.trips.length) { writeCopy(state); if (!broken && best !== full) write(JSON.parse(JSON.stringify(state))).catch(() => {}); }
   navigator.storage?.persist?.().catch(() => {});
 }
+// Otra pestaña ha guardado algo más nuevo.
+export const isStale = () => ready && (readCopy()?.savedAt || 0) > (state.savedAt || 0);
 
 let failed = () => {};
 export const onSaveError = (fn) => { failed = fn; };
 let queue = Promise.resolve();
 export function save() {
+  if (!ready) return queue;
+  state.savedAt = Date.now();
   const copy = JSON.parse(JSON.stringify(state));
-  queue = queue.then(() => write(copy)).catch((e) => { db = null; failed(e); });
+  const kept = writeCopy(copy);
+  queue = queue.then(() => write(copy)).catch((e) => { if (!kept) failed(e); });
   return queue;
 }
 

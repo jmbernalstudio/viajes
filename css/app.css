@@ -262,3 +262,5 @@ time .i { width: 1em; height: 1em; }
 .alarm:empty { display: none; }
 .alarm .btn { margin-top: 12px; }
 .hint { color: var(--soft); font-size: .9375rem; margin-top: 8px; }
+.home-note { margin-top: 20px; font-size: 1rem !important; color: #DCE4FF; }
+.home-note:empty { display: none; }
