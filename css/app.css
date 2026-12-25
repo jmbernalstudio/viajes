@@ -16,7 +16,7 @@
 }
 
 *, *::before, *::after { box-sizing: border-box; }
-html { -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; overscroll-behavior: none; }
+html { background: var(--paper); -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; overscroll-behavior: none; }
 body { margin: 0; overflow: hidden; overscroll-behavior: none; background: var(--paper); color: var(--ink); font: 400 1rem/1.5 Archivo, system-ui, sans-serif; }
 h1, h2, h3, p, ol { margin: 0; padding: 0; }
 h1, h2, h3, small { font-size: inherit; }
@@ -427,7 +427,7 @@ time .i, .wx .i, .leg .i, .me-photo > i .i { width: 16px; height: 16px; }
 .trip-row .txt { gap: 0; }
 .trip-row strong { font-size: var(--t2); line-height: 1.3334; font-weight: 800; letter-spacing: -.02em; -webkit-line-clamp: 1; }
 .trip-row .txt > span { -webkit-line-clamp: 1; }
-/* La hora y la batería del iPhone salen en blanco: aquí llevan fondo oscuro para que se lean. */
+/* Solo en iconos antiguos: ahí la hora sale siempre en blanco y sin este fondo no se leería. En los demás mide 0. */
 .home::before, .profile-page::before { content: ''; position: fixed; inset: 0 0 auto; height: var(--top); background: #14203D; z-index: 2; }
 .trip-in strong { font-weight: 800; }
 .card .btn.plain { background: var(--paper); }
