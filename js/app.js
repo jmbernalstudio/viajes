@@ -778,6 +778,18 @@ document.addEventListener('click', (e) => {
 });
 
 /* ---------- Arranque ---------- */
+// Instalada en el iPhone, 100dvh descuenta la barra de estado y deja una franja vacía abajo.
+// Ahí la app siempre ocupa la pantalla entera, así que se usa el alto de la pantalla.
+function fitHeight() {
+  const portrait = matchMedia('(orientation: portrait)').matches;
+  const h = portrait ? Math.max(screen.width, screen.height) : 0;
+  const gap = h - innerHeight;
+  if (navigator.standalone && gap >= 100) return; // teclado abierto: se mantiene lo que había
+  document.documentElement.style.setProperty('--h', navigator.standalone && gap > 0 && gap < 100 ? h + 'px' : '100dvh');
+}
+fitHeight();
+addEventListener('resize', fitHeight);
+
 function route() {
   const m = location.hash.match(/^#\/v\/([\w-]+)/);
   if (!m) { ui.id = null; destroyMap(); return renderHome(); }
