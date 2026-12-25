@@ -478,3 +478,4 @@ time .i, .wx .i, .leg .i, .me-photo > i .i { width: 16px; height: 16px; }
 .way { display: flex; gap: 8px; color: var(--soft); }
 .big-in .way { margin-top: 16px; }
 .pause .way { padding-left: 0; color: inherit; font-weight: 400; }
+.day:not([aria-current]) { max-width: 104px; }

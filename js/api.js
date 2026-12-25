@@ -143,8 +143,16 @@ async function photon(q, t) {
     parts: [p.name, [p.street, p.housenumber].filter(Boolean).join(' '), p.district, p.city].filter(Boolean),
   }));
 }
+// Tercera vía, por si las dos anteriores están caídas.
+async function transitous(q, t) {
+  const list = await get('https://api.transitous.org/api/v1/geocode', { text: q, language: 'es', place: `${t.lat},${t.lon}`, placeBias: 5 });
+  return list.filter((r) => dist(r, t) < 60000).slice(0, 10).map((r) => ({
+    name: r.name + (r.houseNumber ? ' ' + r.houseNumber : ''), type: r.type === 'STOP' ? 'station' : r.category || '', lat: r.lat, lon: r.lon,
+    parts: (r.areas || []).filter((x) => x.adminLevel > 6).sort((x, y) => y.adminLevel - x.adminLevel).map((x) => x.name),
+  }));
+}
 export async function searchMap(q, t) {
-  const list = await nominatim(q, t).catch(() => photon(q, t));
+  const list = await nominatim(q, t).catch(() => photon(q, t)).catch(() => transitous(q, t));
   return list.filter((r) => r.name || r.parts.length).map((r) => {
     const k = kinds.find(([re]) => re.test(r.type));
     const name = r.name || r.parts.slice(0, 2).join(', ');
