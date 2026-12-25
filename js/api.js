@@ -16,8 +16,8 @@ const get = async (url, params, signal) => {
 };
 
 export async function cities(q, signal) {
-  const d = await get('https://geocoding-api.open-meteo.com/v1/search', { name: q, language: 'es', count: 4 }, signal);
-  return (d.results || []).map((c) => ({ name: c.name, country: c.country || '', region: c.admin1 || '', lat: c.latitude, lon: c.longitude }));
+  const d = await get('https://geocoding-api.open-meteo.com/v1/search', { name: q, language: 'es', count: 10 }, signal);
+  return (d.results || []).map((c) => ({ name: c.name, country: c.country || '', region: c.admin1 || '', lat: c.latitude, lon: c.longitude, tz: c.timezone || null }));
 }
 
 const badImg = /\.svg|logo|flag|bandera|escudo|coat_of|map[a_]|locator|blank/i;
@@ -42,12 +42,29 @@ const near = (t, km) => `nearcoord:${km}km,${t.lat},${t.lon}`;
 
 export async function searchPlaces(q, t, signal) {
   const params = { gsrsearch: `${clean(q)} ${near(t, 70)}`, gsrlimit: 10 };
+  // Más lejos y perdonando una letra: "Nazaret" también encuentra Nazaré.
+  const loose = clean(q).split(/\s+/).map((w) => (w.length > 4 ? w + '~1' : w)).join(' ');
+  const wide = wiki('es', { gsrsearch: `${loose} ${near(t, 250)}`, gsrlimit: 8 }, signal).catch(() => []);
   const [es, en] = await Promise.allSettled([wiki('es', params, signal), wiki('en', params, signal)]);
   if (es.status === 'rejected' && en.status === 'rejected') throw es.reason;
   const list = es.value || [], words = norm(clean(q)).split(/\s+/);
   // La Wikipedia en inglés solo completa: sitios que faltan en la española y se llaman como lo buscado.
   const more = (en.value || []).filter((p) => words.every((w) => norm(p.name).includes(w)) && !list.some((o) => dist(o, p) < 60));
-  return [...more, ...list].slice(0, 10);
+  const hits = (p) => words.filter((w) => norm(p.name).includes(w.slice(0, Math.max(4, w.length - 1)))).length;
+  const far = (await wide).filter((p) => hits(p) && ![...more, ...list].some((o) => o.wiki.title === p.wiki.title));
+  // Si cerca no hay nada con ese nombre, lo de lejos va primero.
+  const nearList = [...more, ...list];
+  return (nearList.some(hits) ? [...nearList.slice(0, 8), ...far] : [...far, ...nearList]).slice(0, 12);
+}
+
+// Ciudades a las que se puede ir a pasar el día desde el destino del viaje.
+export async function citiesNear(q, t, signal) {
+  const [geo, pages] = await Promise.allSettled([cities(q, signal), wiki('es', { gsrsearch: `${clean(q).split(/\s+/).map((w) => (w.length > 4 ? w + '~1' : w)).join(' ')} ${near(t, 250)}`, gsrlimit: 8 }, signal)]);
+  if (geo.status === 'rejected' && pages.status === 'rejected') throw geo.reason;
+  const close = (geo.value || []).filter((c) => dist(c, t) < 3e5);
+  const towns = (pages.value || []).filter((p) => /municipio|ciudad|localidad|villa|pueblo|capital|freguesia|comuna|aldea/.test(norm(p.desc)) && !/antigua freguesia/.test(norm(p.desc)) && norm(p.name).slice(0, 4) === norm(q).slice(0, 4))
+    .map((p) => ({ name: p.name, country: '', region: '', lat: p.lat, lon: p.lon, tz: null }));
+  return [...close, ...towns].filter((c, i, a) => a.findIndex((o) => dist(o, c) < 5000) === i).slice(0, 5);
 }
 
 export async function cityPhoto(c) {
@@ -56,8 +73,16 @@ export async function cityPhoto(c) {
   return (same || list.find((p) => p.photo))?.photo || null;
 }
 
-const good = /museo|palacio|castillo|torre\b|monasterio|convento|iglesia|catedral|basilica|capilla|templo|mezquita|plaza|praca|parque|jardin|puente|mirador|estadio|teatro|opera|monumento|barrio|mercado|acuario|oceanario|elevador|ascensor|funicular|tranvia|playa|santuario|fortaleza|muralla|arco\b|fuente|panteon|galeria|rascacielos|faro|yacimiento|anfiteatro|alcazar|calle\b|avenida|cementerio|zoologico|noria|acueducto|biblioteca/;
+const good = /museo|palacio|castillo|torre\b|monasterio|convento|iglesia|catedral|basilica|capilla|templo|mezquita|plaza|praca|parque|jardin|puente|mirador|estadio|teatro|opera|monumento|barrio|mercado|acuario|oceanario|elevador|ascensor|funicular|tranvia|playa|santuario|fortaleza|muralla|arco\b|fuente|panteon|galeria|rascacielos|faro|yacimiento|anfiteatro|alcazar|calle\b|avenida|cementerio|zoologico|noria|ermita|fuerte\b|cabo\b|cueva|laguna|acantilado|acueducto|biblioteca/;
 const bad = /universidad|empresa|municipio|freguesia|parroquia civil|distrito de|imperio|reino|republica|batalla|equipo|club|estacion|aeropuerto|television|radio|patriarcado|archidiocesis|parlamento|desaparecid|demolid|antigua provincia|accidente|atentado|conferencia|tratado|hospital|escuela/;
+
+// Manda el nombre: "Ermita de la Memoria" vale aunque su descripción diga "distrito de Leiría".
+const visitable = (p) => {
+  const n = norm(p.name), d = norm(p.desc);
+  if (bad.test(n) || /desaparecid|demolid|batalla|accidente|atentado/.test(d)) return false;
+  return good.test(n) || (good.test(d) && !bad.test(d));
+};
+const goodEn = /fort\b|fortress|church|chapel|beach|museum|castle|lighthouse|monastery|convent|tower|square|park\b|bridge|palace|cathedral|sanctuary|market|garden|viewpoint|waterfall|cave/;
 
 // Lo más enlazado no siempre es lo más visitado: los estadios bajan y los monumentos suben.
 const iconic = /monasterio|torre\b|castillo|catedral|plaza\b|praca|elevador|mirador|oceanario|acuario|barrio|palacio|basilica|monumento|coliseo|parque/;
@@ -65,13 +90,20 @@ const minor = /estadio|arena\b|plaza de toros|archivo|cementerio|cemiterio|bibli
 
 // Lo más enlazado de Wikipedia alrededor de la ciudad, quedándonos con lo que se puede visitar.
 export async function ideas(t) {
+  const main = await ideasEs(t);
+  if (main.length > 11) return main;
+  // Pueblo pequeño: se completa con la Wikipedia en inglés.
+  const en = await wiki('en', { gsrsearch: near(t, 12), gsrsort: 'incoming_links_desc', gsrlimit: 50 }).catch(() => []);
+  return [...main, ...en.filter((p) => p.photo && goodEn.test(norm(p.name + ' ' + p.desc)) && !main.some((o) => o.photo === p.photo || dist(o, p) < 60))].slice(0, 40);
+}
+async function ideasEs(t) {
   const pages = await Promise.all([0, 50, 100, 150].map((gsroffset) =>
     wiki('es', { gsrsearch: near(t, 12), gsrsort: 'incoming_links_desc', gsrlimit: 50, gsroffset }).catch(() => null)));
   if (pages.every((p) => !p)) throw new Error('red');
   const seen = new Set(), names = new Set();
   return pages.flatMap((p) => p || []).filter((p) => {
-    const text = norm(p.name + ' ' + p.desc), n = norm(p.name);
-    if (!p.photo || seen.has(p.photo) || names.has(n) || bad.test(text) || !good.test(text)) return false;
+    const n = norm(p.name);
+    if (!p.photo || seen.has(p.photo) || names.has(n) || !visitable(p)) return false;
     seen.add(p.photo); names.add(n);
     return true;
   }).map((p, i) => {
@@ -130,7 +162,7 @@ export async function weather(t, from, to) {
     if (d.daily.temperature_2m_max[i] == null) return;
     w[day] = { code: d.daily.weather_code[i], max: Math.round(d.daily.temperature_2m_max[i]), min: Math.round(d.daily.temperature_2m_min[i]), rain: d.daily.precipitation_probability_max[i] };
   });
-  return w;
+  return { days: w, tz: d.timezone || null };
 }
 export const wxInfo = (c) => {
   if (c === 0) return ['sun', 'Despejado'];

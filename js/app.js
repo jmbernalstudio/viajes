@@ -1,6 +1,7 @@
 import { icon } from './icons.js';
 import * as api from './api.js';
 import * as geo from './geo.js';
+import { sunset, clock, ics } from './time.js';
 import { state, load, save, trip, parseBackup, onSaveError } from './store.js';
 import { uid, esc, norm, today, addDays, daysOf, diffDays, fmtLong, fmtShort, fmtWeekday, fmtMonth, fmtRange, cap, dist, hasPos, fmtDist, fmtWalk, nearestOrder } from './util.js';
 
@@ -8,9 +9,17 @@ const $ = (s, r = document) => r.querySelector(s);
 const app = $('#app'), sheet = $('#sheet'), toastEl = $('#toast');
 
 // Lo que se está viendo ahora. No se guarda.
-const ui = { id: null, day: null, view: 'list', sorting: false };
+const ui = { part: 'm', look: null, id: null, day: null, view: 'list', sorting: false };
 const cur = () => trip(ui.id);
-const stopsOf = (t, day) => t.stops.filter((s) => s.day === day);
+// Mañana hasta las 15:00 y tarde después, salvo que se elija a mano.
+const partOf = (s) => s.part || (s.time >= '15:00' ? 't' : 'm');
+const stopsOf = (t, day) => {
+  const l = t.stops.filter((s) => s.day === day);
+  return day === null ? l : [...l.filter((s) => partOf(s) === 'm'), ...l.filter((s) => partOf(s) === 't')];
+};
+// Ciudad en la que se pasa el día: la del viaje o la de la excursión.
+const cityOf = (t, day = ui.day) => t.cities?.find((c) => c.id === (day ? t.base?.[day] : ui.look)) || t;
+const tzOf = (t, day) => cityOf(t, day).tz || t.tz || null;
 const place = (t, id) => t.stops.find((s) => s.id === id);
 
 /* ---------- Avisos ---------- */
@@ -165,7 +174,14 @@ function dayHead(t) {
   const w = t.wx?.[ui.day];
   let wx = '';
   if (w) { const [ic, txt] = api.wxInfo(w.code); wx = `<p class="wx">${icon(ic)}${txt}, ${w.max}° / ${w.min}°${w.rain >= 20 ? `, ${w.rain} % de lluvia` : ''}</p>`; }
-  return `<div class="day-head"><h2>${cap(fmtLong(ui.day))}</h2>${wx}</div>`;
+  const c = cityOf(t), tz = tzOf(t, ui.day), set = tz && sunset(c, ui.day);
+  let sun = '';
+  if (set) {
+    const left = Math.round((set - Date.now()) / 6e4);
+    sun = `<p class="wx sun">${icon('sunset')}El sol se pone a las ${clock(set, tz)}${ui.day === today() && left > 0 && left < 600 ? `, ${left < 60 ? `quedan ${left} min` : `quedan ${Math.floor(left / 60)} h ${left % 60} min`} de luz` : ''}</p>`;
+  }
+  return `<div class="day-head"><h2>${cap(fmtLong(ui.day))}</h2>
+    <button class="town" data-act="town">${icon(c === t ? 'pin' : 'car')}<span>${c === t ? esc(t.name) : `Excursión a ${esc(c.name)}`}</span><u>Cambiar</u></button>${sun}${wx}</div>`;
 }
 
 function geoRow() {
@@ -182,19 +198,19 @@ function renderList(t) {
   if (!list.length) {
     body.innerHTML = `<div class="scroll">${dayHead(t)}<div class="empty">
       <p>${ui.day === null ? 'No tienes nada pendiente de colocar.' : 'Este día está libre.'}</p>
-      <button class="btn blue" data-act="add">${icon('search')}Buscar sitios en ${esc(t.name)}</button>
+      <button class="btn blue" data-act="add">${icon('search')}Buscar sitios en ${esc(cityOf(t).name)}</button>
       ${ui.day !== null && stopsOf(t, null).length ? `<button class="btn plain" data-act="day" data-day="">Elegir de los que no tienen día</button>` : ''}
     </div></div>`;
     return;
   }
   if (ui.sorting) return renderSorting(t, list, body);
   const nextId = ui.day === null ? null : list.find((s) => !s.done)?.id;
-  const rows = list.map((s, i) => {
-    const nx = list[i + 1];
+  const rowOf = (s) => {
+    const i = list.indexOf(s), nx = list[i + 1];
     const leg = ui.day !== null && nx && hasPos(s) && hasPos(nx) ? dist(s, nx) : null;
     const check = `<button class="check" data-act="toggle" data-id="${s.id}" aria-pressed="${s.done}" aria-label="${esc(s.name)}, visitado">${icon('check')}</button>`;
     const num = ui.day === null ? '' : `<span class="num">${i + 1}</span>`;
-    const time = s.time ? `<time>${s.time}</time>` : '';
+    const time = s.time ? `<time>${icon('ticket')}${s.time}</time>` : '';
     const inner = s.id === nextId
       ? `<article class="stop big">
           <button class="open" data-act="open" data-id="${s.id}" aria-label="Ver ${esc(s.name)}"><span class="ph">${photo(s.photo, s.kind)}</span></button>
@@ -207,11 +223,21 @@ function renderList(t) {
           <button class="open" data-act="open" data-id="${s.id}"><span class="ph">${photo(s.photo, s.kind, true)}${num}</span>
             <span class="txt"><strong>${time}${esc(s.name)}</strong><span data-dist="${s.id}"></span></span></button>
           ${check}</article>`;
-    return `<li>${inner}${leg !== null ? `<p class="leg">${icon(fmtWalk(leg) ? 'walk' : 'route')}${[fmtDist(leg), fmtWalk(leg)].filter(Boolean).join(', ')}</p>` : ''}</li>`;
-  }).join('');
+    const cut = nx && ui.day !== null && partOf(s) !== partOf(nx);
+    return `<li>${inner}${cut ? '' : leg !== null ? `<p class="leg">${icon(fmtWalk(leg) ? 'walk' : 'route')}${[fmtDist(leg), fmtWalk(leg)].filter(Boolean).join(', ')}</p>` : ''}</li>`;
+  };
+  const block = (p) => {
+    const l = list.filter((s) => partOf(s) === p), name = p === 'm' ? 'Mañana' : 'Tarde';
+    return `<section class="part"><header><h3>${name}</h3><button data-act="add" data-part="${p}" aria-label="Añadir a la ${name.toLowerCase()}">${icon('plus')}Añadir</button></header>
+      ${l.length ? `<ol class="stops">${l.map(rowOf).join('')}</ol>` : `<p class="muted">Nada por la ${name.toLowerCase()}.</p>`}</section>`;
+  };
+  const lastM = list.filter((s) => partOf(s) === 'm').at(-1), firstT = list.find((s) => partOf(s) === 't');
+  const gap = lastM && firstT && hasPos(lastM) && hasPos(firstT) ? dist(lastM, firstT) : null;
+  const rows = ui.day === null ? `<ol class="stops">${list.map(rowOf).join('')}</ol>`
+    : `${block('m')}<p class="pause">${icon('food')}<span>Almuerzo y descanso</span>${gap !== null ? `<small>Lo siguiente está a ${fmtDist(gap)}</small>` : ''}</p>${block('t')}`;
   body.innerHTML = `<div class="scroll">${dayHead(t)}${geoRow()}
-    <ol class="stops">${rows}</ol>
-    ${list.length > 1 ? `<div class="tools"><button class="btn plain" data-act="sort">${icon('sort')}Cambiar el orden</button>
+    ${rows}
+    ${list.length > 1 || ui.day !== null ? `<div class="tools"><button class="btn plain" data-act="sort">${icon('sort')}Cambiar el orden</button>
       ${ui.day !== null && list.filter((s) => hasPos(s) && !s.done).length > 2 ? `<button class="btn plain" data-act="nearest">${icon('route')}Ordenar por cercanía</button>` : ''}</div>` : ''}
   </div>`;
   paintDistances();
@@ -220,12 +246,21 @@ const dirs = (s) => `https://maps.apple.com/?daddr=${s.lat},${s.lon}${geo.pos() 
 
 /* Reordenar arrastrando */
 function renderSorting(t, list, body) {
-  body.innerHTML = `<div class="scroll">${dayHead(t)}<ol class="sort">${list.map((s) => `<li data-id="${s.id}">
+  body.innerHTML = `<div class="scroll">${dayHead(t)}<ol class="sort">${(ui.day === null ? list : [...list.filter((s) => partOf(s) === 'm'), null, ...list.filter((s) => partOf(s) === 't')]).map((s) => !s ? `<li class="cut">${icon('food')}Tarde: arrastra aquí debajo</li>` : `<li data-id="${s.id}">
     <span class="ph">${photo(s.photo, s.kind, true)}</span><strong>${esc(s.name)}</strong>
     <button class="grip" aria-label="Mover ${esc(s.name)}. Usa las flechas arriba y abajo">${icon('grip')}</button></li>`).join('')}</ol>
     <div class="tools"><button class="btn blue" data-act="sort-end">Listo</button></div></div>`;
   const ol = $('.sort', body);
-  const commit = () => reorder(t, ui.day, [...ol.children].map((li) => li.dataset.id));
+  const commit = () => {
+    let part = 'm';
+    const ids = [];
+    [...ol.children].forEach((li) => {
+      if (!li.dataset.id) { part = 't'; return; }
+      ids.push(li.dataset.id);
+      if (ui.day !== null) place(t, li.dataset.id).part = part;
+    });
+    reorder(t, ui.day, ids);
+  };
   ol.addEventListener('keydown', (e) => {
     const li = e.target.closest('li');
     if (!li || !['ArrowUp', 'ArrowDown'].includes(e.key)) return;
@@ -281,7 +316,7 @@ function destroyMap() { map?.remove(); map = null; meDot = null; }
 function renderMap(t) {
   $('.body').innerHTML = '<div id="map"></div><p class="map-note" hidden></p>';
   const list = stopsOf(t, ui.day), pts = list.filter(hasPos);
-  map = L.map('map', { zoomControl: false }).setView([t.lat, t.lon], 13);
+  map = L.map('map', { zoomControl: false }).setView([cityOf(t).lat, cityOf(t).lon], 13);
   L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>' }).addTo(map);
   map.attributionControl.setPrefix(false);
   const ll = pts.map((s) => [s.lat, s.lon]);
@@ -307,7 +342,7 @@ function paintMe() {
 function openStop(id) {
   const t = cur(), s = place(t, id);
   if (!s) return;
-  const g = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(s.name + ' ' + t.name)}`;
+  const g = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(s.name + ' ' + cityOf(t, s.day).name)}`;
   openSheet(`<div class="sheet-body stop-sheet">
     <div class="ph hero">${photo(s.photo, s.kind)}<label class="round photo-btn" aria-label="Cambiar la foto">${icon('camera')}<input type="file" accept="image/*" data-file="photo"></label></div>
     <h2>${esc(s.name)}</h2>
@@ -320,12 +355,15 @@ function openStop(id) {
       ${s.wiki ? `<a href="https://${s.wiki.lang}.wikipedia.org/wiki/${encodeURIComponent(s.wiki.title)}" target="_blank" rel="noopener">Leer más en Wikipedia</a>` : ''}</p>
     <h3>Día</h3>
     <div class="chips">${[null, ...daysOf(t)].map((d) => `<button data-act="move" data-id="${s.id}" data-day="${d || ''}" aria-pressed="${s.day === d}">${d ? cap(fmtShort(d)) : 'Sin día'}</button>`).join('')}</div>
-    <label class="field"><span>Hora</span><input type="time" data-set="time" value="${esc(s.time)}"></label>
+    <div class="partpick" ${s.day ? '' : 'hidden'}><h3>Momento del día</h3><div class="chips">${[['m', 'Mañana'], ['t', 'Tarde']].map(([p, n]) => `<button data-act="part" data-id="${s.id}" data-part="${p}" aria-pressed="${partOf(s) === p}">${n}</button>`).join('')}</div></div>
+    <label class="field"><span>Hora de la entrada o reserva</span><input type="time" data-set="time" value="${esc(s.time)}"></label>
+    <div class="alarm"></div>
     <label class="field"><span>Notas</span><textarea rows="3" data-set="note" placeholder="Reserva, precio, qué pedir…">${esc(s.note)}</textarea></label>
     <button class="btn danger" data-act="remove" data-id="${s.id}">${icon('trash')}Quitar del viaje</button>
   </div>`, true);
   paintDistances();
-  sheet.querySelectorAll('[data-set]').forEach((el) => { el.oninput = () => { s[el.dataset.set] = el.value; save(); }; });
+  sheet.querySelectorAll('[data-set]').forEach((el) => { el.oninput = () => { s[el.dataset.set] = el.value; if (el.dataset.set === 'time') { onTime(t, s); paintAlarm(t, s); } save(); }; });
+  paintAlarm(t, s);
   $('[data-file]', sheet).onchange = async (e) => {
     const file = e.target.files[0];
     if (!file) return;
@@ -337,6 +375,46 @@ function openStop(id) {
     const p = $('.about', sheet);
     if (p && $(`[data-dist="${s.id}"]`, sheet)) p.textContent = txt;
   }).catch(() => {});
+}
+// Con hora puesta, el sitio va a su parte del día y detrás de lo que sea más temprano.
+function onTime(t, s) {
+  if (!s.time) return;
+  s.part = s.time >= '15:00' ? 't' : 'm';
+  sheet.querySelectorAll('[data-act=part]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.part === s.part));
+  const rest = t.stops.filter((o) => o !== s), mine = rest.filter((o) => o.day === s.day && partOf(o) === s.part && o.time);
+  const later = mine.find((o) => o.time > s.time), earlier = mine.filter((o) => o.time <= s.time).at(-1);
+  const at = t.stops.indexOf(s);
+  if ((!later || at < t.stops.indexOf(later)) && (!earlier || at > t.stops.indexOf(earlier))) return;
+  rest.splice(later ? rest.indexOf(later) : rest.indexOf(earlier) + 1, 0, s);
+  t.stops = rest;
+}
+const LEADS = [[0, 'A la hora'], [30, '30 min antes'], [60, '1 h antes'], [120, '2 h antes']];
+const alarmsOf = (s) => s.alarms || [60, 0];
+function paintAlarm(t, s) {
+  const el = $('.alarm', sheet);
+  if (!el) return;
+  if (!s.time) { el.innerHTML = ''; return; }
+  if (!s.day) { el.innerHTML = '<p class="muted">Elige un día para poder ponerle alarma.</p>'; return; }
+  const now = `${s.day} ${s.time}`;
+  el.innerHTML = `<h3>Avisarme</h3><div class="chips">${LEADS.map(([m, n]) => `<button data-act="lead" data-id="${s.id}" data-min="${m}" aria-pressed="${alarmsOf(s).includes(m)}">${n}</button>`).join('')}</div>
+    <button class="btn blue wide" data-act="alarm" data-id="${s.id}" ${alarmsOf(s).length ? '' : 'disabled'}>${icon('bell')}Poner la alarma en el Calendario</button>
+    <p class="hint">${s.alarmAt && s.alarmAt !== now ? 'Has cambiado el día o la hora después de poner la alarma. Ponla otra vez y borra la antigua en el Calendario.' : 'Avisa el Calendario del iPhone, así que suena aunque esta app esté cerrada.'}</p>`;
+}
+async function toCalendar(t, list) {
+  const body = ics(list.map((s) => ({ s: { ...s, alarms: alarmsOf(s) }, tz: tzOf(t, s.day), city: cityOf(t, s.day).name })));
+  const file = new File([body], list.length === 1 ? 'entrada.ics' : 'entradas.ics', { type: 'text/calendar' });
+  const installed = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
+  if (installed && navigator.canShare?.({ files: [file] })) {
+    try { await navigator.share({ files: [file] }); } catch (e) { return e.name !== 'AbortError' && toast('No se ha podido abrir el Calendario.'); }
+  } else {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(file);
+    if (navigator.standalone === undefined) a.download = file.name; // en Safari de iPhone se abre directamente
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  }
+  list.forEach((s) => { s.alarmAt = `${s.day} ${s.time}`; });
+  save();
 }
 async function shrink(file) {
   const url = URL.createObjectURL(file);
@@ -354,10 +432,13 @@ let results = [], searchCtl, searchTimer;
 const same = (a, b) => (a.wiki && b.wiki ? a.wiki.title === b.wiki.title : norm(a.name) === norm(b.name) && (!hasPos(a) || !hasPos(b) || dist(a, b) < 200));
 const inTrip = (t, p) => t.stops.find((s) => same(s, p));
 
-function openAdd() {
-  const t = cur();
+function openAdd(b) {
+  const t = cur(), c = cityOf(t);
+  if (b?.dataset?.part) ui.part = b.dataset.part;
   openSheet(`<div class="sheet-head"><h2>Añadir ${ui.day ? `al ${fmtLong(ui.day)}` : 'sin día'}</h2><button class="round soft" data-act="close" aria-label="Cerrar">${icon('close')}</button></div>
-    <form class="search" role="search">${icon('search')}<input type="search" enterkeyhint="search" autocomplete="off" autocorrect="off" placeholder="Monumento, restaurante, hotel…" aria-label="Buscar un sitio"></form>
+    <div class="add-opts">${ui.day ? `<div class="seg">${[['m', 'Mañana'], ['t', 'Tarde']].map(([p, n]) => `<button data-act="add-part" data-part="${p}" aria-pressed="${ui.part === p}">${n}</button>`).join('')}</div>` : ''}
+      <button class="town" data-act="town" data-back="1">${icon(c === t ? 'pin' : 'car')}<span>${esc(c.name)}</span><u>Cambiar</u></button></div>
+    <form class="search" role="search">${icon('search')}<input type="search" enterkeyhint="search" autocomplete="off" autocorrect="off" placeholder="Monumento, restaurante, pueblo…" aria-label="Buscar un sitio"></form>
     <div class="sheet-body" id="found"></div>`, true);
   const inp = $('.search input', sheet);
   inp.oninput = () => {
@@ -371,7 +452,8 @@ function openAdd() {
 }
 const found = () => $('#found');
 
-async function showIdeas(t) {
+async function showIdeas(trip0) {
+  const t = cityOf(trip0);
   const paint = (html) => { if (found() && $('.search input', sheet)?.value.trim().length < 3) found().innerHTML = html; };
   if (!t.ideas?.length) {
     paint(`<h3>Lo más conocido de ${esc(t.name)}</h3><p class="muted">Buscando…</p>`);
@@ -379,12 +461,13 @@ async function showIdeas(t) {
   }
   if (!t.ideas.length) return paint(`<p class="muted">Escribe el nombre de un sitio para buscarlo en ${esc(t.name)}.</p>`);
   results = t.ideas;
-  paint(`<h3>Lo más conocido de ${esc(t.name)}</h3><div class="ideas">${results.map((p, i) => `<button class="idea" data-act="pick" data-i="${i}" aria-pressed="${!!inTrip(t, p)}">
+  paint(`<h3>Lo más conocido de ${esc(t.name)}</h3><div class="ideas">${results.map((p, i) => `<button class="idea" data-act="pick" data-i="${i}" aria-pressed="${!!inTrip(trip0, p)}">
     ${photo(p.photo, p.kind, true)}<span class="plus">${icon('plus')}${icon('check')}</span><strong>${esc(p.name)}</strong></button>`).join('')}</div>`);
 }
 
+const awayTxt = (t, p) => { const c = cityOf(t), m = dist(c, p); return m > 20000 ? `A ${fmtDist(m)} de ${c.name}` : ''; };
 const row = (t, p, i) => `<button class="res" data-act="pick" data-i="${i}" aria-pressed="${!!inTrip(t, p)}"><span class="ph">${photo(p.photo, p.kind, true)}</span>
-  <span class="txt"><strong>${esc(p.name)}</strong><span>${esc(cap(p.desc))}</span></span><span class="plus">${icon('plus')}${icon('check')}</span></button>`;
+  <span class="txt"><strong>${esc(p.name)}</strong><span>${esc([awayTxt(t, p), cap(p.desc)].filter(Boolean).join('. '))}</span></span><span class="plus">${icon('plus')}${icon('check')}</span></button>`;
 const extra = (q, mapBtn) => `${mapBtn ? `<button class="res alt" data-act="map-search"><span class="ph"><span class="nophoto">${icon('food')}</span></span><span class="txt"><strong>Buscar «${esc(q)}» en el mapa</strong><span>Restaurantes, hoteles, tiendas y calles</span></span></button>` : ''}
   <button class="res alt" data-act="manual"><span class="ph"><span class="nophoto">${icon('plus')}</span></span><span class="txt"><strong>Añadir «${esc(q)}» a mano</strong><span>Podrás ponerle foto y ubicación después</span></span></button>`;
 
@@ -393,7 +476,7 @@ async function runSearch(q, t) {
   const { signal } = searchCtl;
   found().innerHTML = '<p class="muted">Buscando…</p>';
   let msg = '';
-  try { results = await api.searchPlaces(q, t, signal); if (!results.length) msg = 'No es un sitio conocido de Wikipedia. Prueba en el mapa.'; } catch { results = []; msg = 'No se ha podido buscar. Comprueba la conexión.'; }
+  try { results = await api.searchPlaces(q, cityOf(t), signal); if (!results.length) msg = 'No es un sitio conocido de Wikipedia. Prueba en el mapa.'; } catch { results = []; msg = 'No se ha podido buscar. Comprueba la conexión.'; }
   if (signal.aborted || !found()) return;
   found().innerHTML = (msg ? `<p class="muted">${msg}</p>` : results.map((p, i) => row(t, p, i)).join('')) + extra(q, true);
 }
@@ -401,17 +484,17 @@ async function runMap(q, t) {
   searchCtl = new AbortController();
   const { signal } = searchCtl;
   found().innerHTML = '<p class="muted">Buscando…</p>';
-  const [w, m] = await Promise.allSettled([api.searchPlaces(q, t, signal), api.searchMap(q, t)]);
+  const [w, m] = await Promise.allSettled([api.searchPlaces(q, cityOf(t), signal), api.searchMap(q, cityOf(t))]);
   if (signal.aborted || !found()) return;
   const wl = (w.value || []).slice(0, 4), ml = (m.value || []).filter((p) => !wl.some((o) => same(o, p)));
   // Primero lo que se llama como lo que se ha escrito, venga de donde venga.
   const words = norm(q).split(/\s+/), hit = (p) => words.filter((x) => norm(p.name).includes(x)).length;
   results = [...wl, ...ml].sort((a, b) => hit(b) - hit(a));
   const down = m.status === 'rejected';
-  found().innerHTML = (results.length ? results.map((p, i) => row(t, p, i)).join('') : `<p class="muted">${down ? '' : `Nada con ese nombre cerca de ${esc(t.name)}.`}</p>`)
+  found().innerHTML = (results.length ? results.map((p, i) => row(t, p, i)).join('') : `<p class="muted">${down ? '' : `Nada con ese nombre cerca de ${esc(cityOf(t).name)}.`}</p>`)
     + (down ? '<p class="muted">El buscador de restaurantes y calles no responde ahora. Prueba otra vez en un momento o añádelo a mano.</p>' : '') + extra(q, down);
 }
-const newStop = (p, day) => ({ id: uid(), name: p.name, desc: p.desc || '', about: '', lat: p.lat ?? null, lon: p.lon ?? null, photo: p.photo || null, wiki: p.wiki || null, kind: p.kind || 'pin', day, done: false, time: '', note: '' });
+const newStop = (p, day) => ({ id: uid(), name: p.name, desc: p.desc || '', about: '', lat: p.lat ?? null, lon: p.lon ?? null, photo: p.photo || null, wiki: p.wiki || null, kind: p.kind || 'pin', day, part: day ? ui.part : undefined, done: false, time: '', note: '' });
 const whereTxt = (d) => (d ? `al ${fmtShort(d).replace(',', '')}` : 'sin día');
 
 /* ---------- Crear y editar viaje ---------- */
@@ -467,6 +550,7 @@ function openTripForm(t) {
         try {
           const list = await api.cities(v, signal);
           if (signal.aborted) return;
+          list.splice(4);
           first = list[0] || null; change();
           box.innerHTML = list.length ? list.map((c, i) => `<button type="button" data-i="${i}">${icon('pin')}<span><strong>${esc(c.name)}</strong> ${esc([c.region, c.country].filter((x) => x && x !== c.name).join(', '))}</span></button>`).join('') : '<p class="muted">No encuentro esa ciudad. Prueba con otra forma de escribirla.</p>';
           box.onclick = (e) => { const b = e.target.closest('button'); if (!b) return; city = list[b.dataset.i]; q.value = city.name; q.blur(); box.innerHTML = `<p class="picked">${icon('check')}${esc([city.name, city.country].filter(Boolean).join(', '))}</p>`; change(); };
@@ -488,7 +572,7 @@ function openTripForm(t) {
       return;
     }
     city ??= first;
-    const n = { id: uid(), name: city.name, country: city.country, lat: city.lat, lon: city.lon, from, to, photo: null, stops: [] };
+    const n = { id: uid(), name: city.name, country: city.country, lat: city.lat, lon: city.lon, tz: city.tz || null, from, to, photo: null, stops: [] };
     state.trips.push(n); save();
     api.cityPhoto(n).then((src) => { if (src) { n.photo = src; save(); if (!sheet.open) route(); } }).catch(() => {});
     location.hash = '#/v/' + n.id;
@@ -496,15 +580,75 @@ function openTripForm(t) {
   };
 }
 
+/* ---------- Ciudad del día ---------- */
+function openTown(back) {
+  const t = cur(), day = ui.day, now = cityOf(t);
+  const opts = [t, ...(t.cities || [])];
+  let found = [], timer, ctl;
+  openSheet(`<div class="sheet-head"><h2>${day ? `¿Dónde pasas el ${fmtLong(day)}?` : '¿En qué ciudad buscas?'}</h2><button class="round soft" data-act="close" aria-label="Cerrar">${icon('close')}</button></div>
+    <div class="sheet-body trip-form">
+      <div class="chips towns">${opts.map((c, i) => `<button data-i="${i}" aria-pressed="${c === now}">${esc(c.name)}</button>`).join('')}</div>
+      <label class="field"><span>Otra ciudad o pueblo</span><input autocomplete="off" autocorrect="off" enterkeyhint="done" placeholder="Nazaré, Sintra, Óbidos…"></label>
+      <div class="cities"></div>
+    </div>`, true);
+  const choose = (c) => {
+    const id = c === t ? null : c.id;
+    if (day) { t.base = { ...t.base }; if (id) t.base[day] = id; else delete t.base[day]; if (t.wx) delete t.wx[day]; t.wxAt = 0; } else ui.look = id;
+    save();
+    if (back) openAdd(); else closeSheet();
+    loadWeather(t);
+  };
+  $('.towns', sheet).onclick = (e) => { const b = e.target.closest('button'); if (b) choose(opts[b.dataset.i]); };
+  const inp = $('input', sheet), box = $('.cities', sheet);
+  inp.oninput = () => {
+    clearTimeout(timer); ctl?.abort();
+    const v = inp.value.trim();
+    if (v.length < 3) { box.innerHTML = ''; return; }
+    timer = setTimeout(async () => {
+      ctl = new AbortController();
+      const { signal } = ctl;
+      try {
+        found = await api.citiesNear(v, t, signal);
+        if (signal.aborted) return;
+        box.innerHTML = found.length ? found.map((c, i) => `<button type="button" data-i="${i}">${icon('car')}<span><strong>${esc(c.name)}</strong> ${esc([c.region, `a ${fmtDist(dist(t, c))} de ${t.name}`].filter(Boolean).join(', '))}</span></button>`).join('') : `<p class="muted">No encuentro ninguna ciudad con ese nombre a menos de 300 km de ${esc(t.name)}.</p>`;
+      } catch { if (!signal.aborted) box.innerHTML = '<p class="muted">No se ha podido buscar. Comprueba la conexión.</p>'; }
+    }, 300);
+  };
+  box.onclick = (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    const c = found[b.dataset.i];
+    let mine = dist(c, t) < 3000 ? t : t.cities?.find((o) => dist(o, c) < 3000);
+    if (!mine) { mine = { id: uid(), name: c.name, lat: c.lat, lon: c.lon, tz: c.tz }; t.cities = [...(t.cities || []), mine]; }
+    choose(mine);
+  };
+}
+
+// Los viajes creados antes no guardaban la zona horaria.
+async function loadZone(t) {
+  if (t.tz) return;
+  try {
+    const c = (await api.cities(t.name)).find((o) => dist(o, t) < 50000);
+    if (c?.tz) { t.tz = c.tz; save(); if (ui.id === t.id && !sheet.open && ui.view === 'list' && !ui.sorting) renderTrip(); }
+  } catch { /* se reintenta al volver a abrir */ }
+}
+
 async function loadWeather(t) {
   const n = today(), from = t.from > n ? t.from : n, max = addDays(n, 15), to = t.to < max ? t.to : max;
   if (from > to || Date.now() - (t.wxAt || 0) < 3 * 36e5) return;
-  try { t.wx = { ...t.wx, ...await api.weather(t, from, to) }; t.wxAt = Date.now(); save(); if (ui.id === t.id && !sheet.open && ui.view === 'list' && !ui.sorting) renderTrip(); } catch { /* el tiempo es un extra */ }
+  const days = daysOf(t).filter((d) => d >= from && d <= to);
+  try {
+    for (const c of new Set(days.map((d) => cityOf(t, d)))) {
+      const w = await api.weather(c, from, to), mine = days.filter((d) => cityOf(t, d) === c && w.days[d]);
+      t.wx = { ...t.wx, ...Object.fromEntries(mine.map((d) => [d, w.days[d]])) };
+      if (!c.tz && w.tz) c.tz = w.tz;
+    }
+    t.wxAt = Date.now(); save(); if (ui.id === t.id && !sheet.open && ui.view === 'list' && !ui.sorting) renderTrip(); } catch { /* el tiempo es un extra */ }
 }
 
 /* ---------- Copias ---------- */
 async function backup(trips, name) {
-  const data = JSON.stringify({ app: 'viajes', version: 1, trips: trips.map(({ ideas, wx, wxAt, ...t }) => t) });
+  const data = JSON.stringify({ app: 'viajes', version: 1, trips: trips.map(({ ideas, wx, wxAt, cities, ...t }) => ({ ...t, cities: cities?.map(({ ideas: _, ...c }) => c) })) });
   const file = new File([data], `${name}.json`, { type: 'application/json' });
   if (navigator.canShare?.({ files: [file] })) { try { await navigator.share({ files: [file] }); } catch { /* cancelado */ } return; }
   const a = document.createElement('a');
@@ -534,6 +678,7 @@ const acts = {
   'backup-all': () => backup(state.trips, 'mis-viajes'),
   'trip-menu': () => openSheet(`<div class="menu">
       <button data-act="edit-trip">${icon('calendar')}Cambiar nombre o fechas</button>
+      ${cur().stops.some((s) => s.day && s.time) ? `<button data-act="alarm-all">${icon('bell')}Pasar todas las entradas al Calendario</button>` : ''}
       <button data-act="backup-trip">${icon('download')}Enviar o guardar una copia</button>
       <button class="danger" data-act="del-trip">${icon('trash')}Eliminar viaje</button></div>`),
   'edit-trip': () => openTripForm(cur()),
@@ -543,7 +688,23 @@ const acts = {
     state.trips.splice(i, 1); save(); closeSheet(); location.hash = '#/';
     toast(`${t.name} eliminado.`, { label: 'Deshacer', run: () => { state.trips.splice(i, 0, t); save(); route(); } });
   },
-  day: (b) => { ui.day = b.dataset.day || null; ui.sorting = false; const s = $('.scroll'); if (s) s.scrollTop = 0; renderTrip(); },
+  town: (b) => openTown(!!b.dataset.back),
+  'add-part': (b) => { ui.part = b.dataset.part; b.parentElement.querySelectorAll('button').forEach((o) => o.setAttribute('aria-pressed', o === b)); },
+  part: (b) => {
+    const t = cur(), s = place(t, b.dataset.id);
+    s.part = b.dataset.part;
+    t.stops = [...t.stops.filter((o) => o !== s), s];
+    save();
+    b.parentElement.querySelectorAll('button').forEach((o) => o.setAttribute('aria-pressed', o === b));
+  },
+  lead: (b) => {
+    const t = cur(), s = place(t, b.dataset.id), m = +b.dataset.min, l = alarmsOf(s);
+    s.alarms = l.includes(m) ? l.filter((x) => x !== m) : [...l, m];
+    save(); paintAlarm(t, s);
+  },
+  alarm: (b) => toCalendar(cur(), [place(cur(), b.dataset.id)]),
+  'alarm-all': () => toCalendar(cur(), cur().stops.filter((s) => s.day && s.time && alarmsOf(s).length)),
+  day: (b) => { ui.part = 'm'; ui.day = b.dataset.day || null; ui.sorting = false; const s = $('.scroll'); if (s) s.scrollTop = 0; renderTrip(); },
   view: (b) => { ui.view = b.dataset.view; ui.sorting = false; renderTrip(); },
   add: openAdd,
   open: (b) => openStop(b.dataset.id),
@@ -556,7 +717,9 @@ const acts = {
     // Si ya estás en la ciudad se empieza por lo que tienes más cerca; si no, se respeta el primero de la lista.
     const start = ui.day === today() && me && dist(me, t) < 40000 ? me : null;
     const day = ui.day;
-    reorder(t, day, [...done, ...nearestOrder(todo, start)].map((s) => s.id));
+    const am = nearestOrder(todo.filter((s) => partOf(s) === 'm'), start), pm = todo.filter((s) => partOf(s) === 't');
+    const from = am.filter(hasPos).at(-1) || start || done.filter(hasPos).at(-1);
+    reorder(t, day, [...done.filter((s) => partOf(s) === 'm'), ...am, ...done.filter((s) => partOf(s) === 't'), ...nearestOrder(pm, from)].map((s) => s.id));
     renderTrip();
     toast('Ordenado para andar menos.', { label: 'Deshacer', run: () => { reorder(t, day, before.filter((id) => place(t, id)?.day === day)); renderTrip(); } });
   },
@@ -589,6 +752,8 @@ const acts = {
     t.stops = [...t.stops.filter((o) => o !== s), s]; // al final de su nuevo día
     save();
     b.parentElement.querySelectorAll('button').forEach((o) => o.setAttribute('aria-pressed', o === b));
+    $('.partpick', sheet).hidden = !s.day;
+    paintAlarm(t, s);
   },
   remove: (b) => {
     const t = cur(), i = t.stops.findIndex((s) => s.id === b.dataset.id), [s] = t.stops.splice(i, 1);
@@ -620,9 +785,10 @@ function route() {
   if (!t) { location.replace('#/'); return; }
   if (ui.id !== t.id) {
     const n = today();
-    Object.assign(ui, { id: t.id, view: 'list', sorting: false, day: n >= t.from && n <= t.to ? n : t.from });
+    Object.assign(ui, { part: 'm', look: null, id: t.id, view: 'list', sorting: false, day: n >= t.from && n <= t.to ? n : t.from });
     app.innerHTML = '';
     if (state.geo) geo.start();
+    loadZone(t);
     loadWeather(t);
     if (!t.photo) api.cityPhoto(t).then((src) => { if (src) { t.photo = src; save(); if (ui.id === t.id && !sheet.open && !ui.sorting) renderTrip(); } }).catch(() => {});
   }
@@ -646,4 +812,8 @@ addEventListener('hashchange', () => { if (sheet.open && !sheet.classList.contai
 
 await load();
 route();
+if (navigator.serviceWorker?.controller) {
+  // Al publicar una versión nueva se ofrece en el momento, sin interrumpir.
+  navigator.serviceWorker.addEventListener('controllerchange', () => toast('Hay una versión nueva.', { label: 'Actualizar', run: () => location.reload() }), { once: true });
+}
 if ('serviceWorker' in navigator && location.protocol === 'https:' || location.hostname === 'localhost') navigator.serviceWorker?.register('sw.js').catch(() => {});
