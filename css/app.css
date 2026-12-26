@@ -550,3 +550,9 @@ time .i, .wx .i, .leg .i, .me-photo > i .i { width: 16px; height: 16px; }
 .shops .leg .line { margin: 0; }
 .shops .leg small { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; }
 .shops a > .i { flex: none; color: var(--link); }
+.others { margin-top: 8px; }
+.others strong { margin-top: 4px; }
+.others b:not(.line) { color: var(--ink); font-weight: 600; }
+.others > p { padding: 16px 0; }
+.fares .seg + .shops-from { margin-top: 16px; }
+.go-card .chips { margin-top: 8px !important; }

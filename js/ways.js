@@ -1,6 +1,7 @@
 // Qué transporte coger entre dos sitios, con los horarios reales de cada ciudad.
 // Los datos son de Transitous (transitous.org), un servicio gratuito de voluntarios: se pregunta poco y se guarda.
 import { fareOf } from './fares.js';
+import { dist } from './util.js';
 const KEY = 'viajes-rutas-2', WEEK = 6048e5;
 let memo = {};
 try { memo = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* sin memoria se vuelve a preguntar */ }
@@ -29,16 +30,33 @@ export function pick(d) {
   return { min: Math.round(best.duration / 60), kinds: [...new Set(rides.map((l) => kind(l.mode)))], rides: rides.map((l) => ({ line: line(l), from: place(l.from), to: place(l.to) })) };
 }
 
-async function ask(a, b, when) {
-  const q = new URLSearchParams({ fromPlace: `${a.lat},${a.lon}`, toPlace: `${b.lat},${b.lon}`, time: new Date(when).toISOString(), numItineraries: 5 });
+async function ask(a, b, when, only, n = 5) {
+  const q = new URLSearchParams({ fromPlace: `${a.lat},${a.lon}`, toPlace: `${b.lat},${b.lon}`, time: new Date(when).toISOString(), numItineraries: n });
   const here = fareOf(a);
-  if (here && here === fareOf(b)) q.set('transitModes', here.modes);
+  if (only) q.set('transitModes', only);
+  else if (here && here === fareOf(b)) q.set('transitModes', here.modes);
   const r = await fetch(`https://api.transitous.org/api/v5/plan?${q}`, { signal: AbortSignal.timeout?.(12000) });
   if (!r.ok) throw new Error('HTTP ' + r.status);
   return r.json();
 }
 // El trayecto entero, con el dibujo de cada tramo, para ir guiado.
-export const plan = async (a, b, when) => choose(await ask(a, b, when));
+export const plan = async (a, b, when, only) => choose(await ask(a, b, when, only));
+
+// Formas de ir ahora mismo solo en autobús (o solo en metro): parada, línea, salida y llegada.
+export const ONLY = { bus: 'BUS,TRAM', metro: 'SUBWAY' };
+export async function options(a, b, kind) {
+  const seen = new Set();
+  const all = ((await ask(a, b, Date.now(), ONLY[kind], 8)).itineraries || []).flatMap((i) => {
+    const rides = i.legs.filter((l) => l.mode !== 'WALK'), f = rides[0];
+    if (!f) return [];
+    const stop = { name: place(f.from), lat: f.from.lat, lon: f.from.lon }, w = i.legs[0].mode === 'WALK' ? i.legs[0] : null;
+    return [{ stop, walk: Math.max(1, Math.round((w?.duration || dist(a, stop)) / (w?.duration ? 60 : 75))), m: Math.round(w?.distance || dist(a, stop)), end: +new Date(i.endTime), rides: rides.map((l) => ({ line: line(l), from: place(l.from), to: place(l.to), head: l.headsign || '', dep: +new Date(l.startTime) })) }];
+  }).sort((x, y) => x.end + x.rides.length * 3e5 - (y.end + y.rides.length * 3e5))
+    .filter((o) => { const k = o.rides.map((r) => r.line).join() + o.stop.name; return !seen.has(k) && seen.add(k); }).slice(0, 3);
+  // La parada más cercana, primero; y se marca la que llega antes.
+  const soon = Math.min(...all.map((o) => o.end));
+  return all.sort((x, y) => x.m - y.m).map((o, n) => ({ ...o, near: all.length > 1 && !n, first: all.length > 1 && o.end === soon }));
+}
 
 const tried = new Map();
 let queue = Promise.resolve();

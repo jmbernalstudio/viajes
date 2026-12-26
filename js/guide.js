@@ -33,8 +33,8 @@ async function streets(a, b, mode) {
   const steps = d.legs[0].steps.map((s) => { const x = { at: m, ...say(s), name: s.name || s.ref || '' }; m += s.distance; return x; }).filter((s, i) => i && !(s.m === 'straight' && !s.name));
   return { mode, sec: d.duration, parts: [{ kind: mode, pts: [...decode(d.geometry, 5), ll(b)] }], steps };
 }
-async function transit(a, b) {
-  const best = await plan(a, b, Date.now());
+async function transit(a, b, only) {
+  const best = await plan(a, b, Date.now(), only);
   if (!best || best.legs.every((l) => l.mode === 'WALK')) return streets(a, b, 'walk');
   const parts = best.legs.map((l) => {
     const g = l.legGeometry, from = ll(l.from), to = ll(l.to);
@@ -45,8 +45,8 @@ async function transit(a, b) {
   });
   return { mode: 'transit', sec: best.duration, end: best.endTime, parts, steps: [] };
 }
-export async function route(a, b, mode) {
-  const r = await (mode === 'transit' ? transit(a, b) : streets(a, b, mode));
+export async function route(a, b, mode, only) {
+  const r = await (mode === 'transit' ? transit(a, b, only) : streets(a, b, mode));
   // Todos los puntos seguidos, con los metros recorridos hasta cada uno.
   r.pts = []; r.cum = []; r.part = [];
   r.parts.forEach((p, i) => p.pts.forEach((x) => { r.cum.push(r.pts.length ? r.cum.at(-1) + far(r.pts.at(-1), x) : 0); r.pts.push(x); r.part.push(i); }));

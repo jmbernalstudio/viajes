@@ -322,7 +322,7 @@ const WAY = { walk: 'walk', transit: 'train', car: 'car' };
 // Una línea «cómo ir de aquí a allí». Sale al momento con lo que se sabe y se completa al llegar los horarios.
 const wayLine = (a, b, label, tag = 'p', cls = 'leg', day = ui.day, mode = '') => {
   const part = [a, b].some((x) => x.day && partOf(x) === 't') ? 't' : 'm', k = ways.keyOf(a, b, day, part), m = dist(a, b), f = fareOf(a) && fareOf(a) === fareOf(b) ? 1 : '';
-  return `<${tag} class="${cls}" ${!mode && wayOf(m) === 'transit' ? `data-way="${k}" data-m="${Math.round(m)}" data-label="${label}" data-fare="${f}"` : ''}>${wayHtml(m, label, ways.known(k), f, mode)}</${tag}>`;
+  return `<${tag} class="${cls}" ${!mode && wayOf(m) === 'transit' ? `data-way="${k}" data-m="${Math.round(m)}" data-label="${label}" data-fare="${f}" data-a="${a.lat},${a.lon}" data-b="${b.lat},${b.lon}" data-to="${esc(b.name)}"` : ''}>${wayHtml(m, label, ways.known(k), f, mode)}</${tag}>`;
 };
 const legLine = (l, label = l.label, tag, cls) => wayLine(l.a, l.b, label, tag, cls, ui.day, l.mode);
 function wayHtml(m, label, r, fare, mode) {
@@ -332,13 +332,45 @@ function wayHtml(m, label, r, fare, mode) {
   if (!r.rides.length) return `${icon('walk')}<span>${say('andando')}: ${fmtDist(m)}, unos ${r.min} min</span>`;
   const c = fare && fareOf(cur().home || cityOf(cur()));
   return `${icon('route')}<span>${label ? label + ': ' : ''}${fmtDist(m)}, unos ${r.min} min${r.rides.map((x) => `<small>${lineTag(x.line)}<span>De ${esc(x.from)} a ${esc(x.to)}</span></small>`).join('')}
-    ${c ? `<button class="fare" data-act="fares" aria-label="Billete ${euro(c.one)}. Cómo se paga">${icon('ticket')}Billete ${euro(c.one)}${icon('info')}</button>` : ''}</span>`;
+    <button class="fare" data-act="bybus">${icon('bus')}En autobús</button>${c ? ` <button class="fare" data-act="fares" aria-label="Billete ${euro(c.one)}. Cómo se paga">${icon('ticket')}Billete ${euro(c.one)}${icon('info')}</button>` : ''}</span>`;
 }
 // Cada línea con su color, como en los carteles de la estación.
 function lineTag(name) {
   const k = name.split(' ')[0], ic = { metro: 'train', bus: 'bus', 'tranvía': 'tram', tren: 'rail', barco: 'boat', autocar: 'bus' }[k] || 'route';
   const color = k === 'metro' ? { azul: 'l-blue', amarillo: 'l-yellow', verde: 'l-green', rojo: 'l-red' }[name.split(' ')[1]] || '' : k === 'tranvía' ? 'l-tram' : '';
   return `<b class="line ${color}">${icon(ic)}${esc(cap(name))}</b>`;
+}
+// Otras formas de ir a un sitio, desde donde estás y saliendo ya: en autobús o en metro.
+let other = null;
+function openOther(b, kind = 'bus') {
+  const d = b?.closest('[data-way]')?.dataset, xy = (v) => { const [lat, lon] = v.split(','); return { lat: +lat, lon: +lon }; };
+  if (d) other = { a: xy(d.a), b: xy(d.b), to: d.to, got: {} };
+  if (!other) return;
+  other.kind = kind;
+  if (!state.geo) { state.geo = true; save(); }
+  geo.start();
+  openSheet(`<div class="sheet-head"><h2>Ir a ${esc(other.to)}</h2><button class="round soft" data-act="close" aria-label="Cerrar">${icon('close')}</button></div>
+    <div class="sheet-body fares"><div class="seg wide" role="group" aria-label="Cómo ir">${[['bus', 'Autobús', 'bus'], ['metro', 'Metro', 'train']].map(([k, n, i]) => `<button data-act="byother" data-k="${k}" aria-pressed="${k === kind}">${icon(i)}${n}</button>`).join('')}</div>
+      <p class="shops-from" aria-live="polite"></p><div class="shops others"></div></div>`);
+  paintOther();
+}
+function paintOther() {
+  const box = $('.others', sheet), o = other;
+  if (!sheet.open || !box || !o) return;
+  const me = geo.pos(), here = me && dist(me, o.b) < 40000, from = here ? me : o.a, was = o.got[o.kind];
+  // Se vuelve a pedir si te has movido o si han pasado dos minutos.
+  if (!was || dist(was.from, from) > 150 || Date.now() - was.at > 120000) {
+    const g = o.got[o.kind] = { from, at: Date.now(), list: was?.list || null, bad: false };
+    ways.options(from, o.b, o.kind).then((l) => { g.list = l; }, () => { g.bad = true; }).finally(paintOther);
+  }
+  const g = o.got[o.kind], word = o.kind === 'bus' ? 'autobús' : 'metro', tz = tzOf(cur(), ui.day || cur().from) || undefined;
+  $('.shops-from', sheet).textContent = (here ? 'Desde donde estás, saliendo ahora.' : me ? 'Desde el punto anterior, saliendo ahora.' : geo.geoStatus() === 'denied' ? 'Sin permiso de ubicación: desde el punto anterior, saliendo ahora.' : 'Buscando tu ubicación. De momento, desde el punto anterior.');
+  if (!g.list) { box.innerHTML = `<p>${g.bad ? `No he podido buscar el ${word}. Mira si tienes internet y vuelve a abrirlo.` : `Buscando el ${word} más cercano…`}</p>`; return; }
+  box.innerHTML = g.list.map((x) => `<a href="https://maps.apple.com/?daddr=${x.stop.lat},${x.stop.lon}&dirflg=w" target="_blank" rel="noopener"><span>
+      <span class="leg"><small>${x.rides.map((v) => lineTag(v.line)).join('')}</small></span>
+      <strong>${esc(x.stop.name)}</strong><span>${x.near ? 'La más cercana: a' : 'A'} ${fmtDist(x.m)}, ${x.walk} min andando</span>
+      ${x.rides.map((v, i) => `<span>${i ? `Luego, en ${esc(v.from)}, ${esc(v.line)}: sale` : 'Sale'} a las <b>${clock(v.dep, tz)}</b>${v.head ? `, dirección ${esc(v.head)}` : ''}. Baja en ${esc(v.to)}.</span>`).join('')}
+      <span>Llegas a las <b>${clock(x.end, tz)}</b>${x.first ? ', la más rápida' : ''}</span></span>${icon('nav')}</a>`).join('') || `<p>Ahora mismo no hay ${word} que te lleve hasta allí.</p>`;
 }
 function openFares() {
   const t = cur(), c = fareOf(t.home || cityOf(t));
@@ -374,7 +406,7 @@ function openShops() {
   paintShops();
 }
 function paintShops() {
-  const box = $('.shops', sheet);
+  const box = $('.shops:not(.others)', sheet);
   if (!sheet.open || !box) return;
   const t = cur(), me = geo.pos(), city = t.home || cityOf(t), here = me && fareOf(me), from = here ? me : city;
   $('.shops-from', sheet).textContent = here ? 'Desde donde estás ahora. Hay máquinas en todas las estaciones de metro.'
@@ -622,6 +654,7 @@ function renderGo(t) {
         <div><strong>${esc(legName(l))}</strong><span class="go-left">Buscando el camino…</span></div>
         <button class="round soft" data-act="go-end" aria-label="Terminar">${icon('close')}</button></div>
       <div class="way go-rides"><span></span></div>
+      ${goMode(l, geo.pos() || l.a) === 'transit' ? `<div class="chips"><button data-act="go-bus" aria-pressed="${!!go.bus}">Solo en autobús</button></div>` : ''}
       <div class="row"><button class="btn yellow" data-act="go-next">${icon('check')}He llegado</button><a class="btn plain" target="_blank" rel="noopener">${icon('map')}Abrir en Mapas</a></div></section></div>`;
   upright.fixMap();
   const from = geo.pos() || l.a;
@@ -649,7 +682,7 @@ function paintGo(fresh) {
   const n0 = s ? w.r.part[s.i] : 0, bus = s && w.r.parts[n0].kind === 'walk' && w.r.parts.slice(n0).find((x) => x.kind === 'ride'), missed = bus && bus.dep && Date.now() > +new Date(bus.dep) + 60000;
   if ((!w.r || w.lost > 1 || missed || (w.guess && me)) && !w.busy && Date.now() - w.at > 20000) {
     w.busy = true; w.at = Date.now();
-    guide.route(from, l.b, mode).then((r) => { w.r = r; w.lost = 0; w.guess = !me; w.bad = false; }, () => { w.bad = true; }).finally(() => { w.busy = false; if (trip_ === w) paintGo(true); });
+    guide.route(from, l.b, mode, go.bus ? ways.ONLY.bus : '').then((r) => { w.r = r; w.lost = 0; w.guess = !me; w.bad = false; }, () => { w.bad = true; }).finally(() => { w.busy = false; if (trip_ === w) paintGo(true); });
   }
   lines.forEach((x) => x.remove()); lines = [];
   const draw = (pts, o) => lines.push(L.polyline(pts, { color: '#fff', weight: 11, opacity: .9, lineCap: 'round', interactive: false }).addTo(map), L.polyline(pts, { color: '#1740D6', weight: 7, lineCap: 'round', interactive: false, ...o }).addTo(map));
@@ -1404,6 +1437,9 @@ const acts = {
   open: (b) => openStop(b.dataset.id),
   home: () => openHome(),
   fares: () => openFares(),
+  bybus: (b) => openOther(b),
+  byother: (b) => openOther(null, b.dataset.k),
+  'go-bus': () => { go.bus = !go.bus; keepGo(); trip_ = null; renderTrip(); },
   shops: () => openShops(),
   parking: () => openParking(),
   geo: () => { state.geo = true; save(); geo.retry(); },
@@ -1500,7 +1536,7 @@ function route() {
 }
 let lastStatus;
 geo.onGeo(() => {
-  paintShops();
+  paintShops(); paintOther();
   if ($('.going')) paintGo(); else paintMe();
   paintDistances();
   if (geo.geoStatus() !== lastStatus) {
