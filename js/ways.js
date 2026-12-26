@@ -40,7 +40,8 @@ async function ask(a, b, when, only, n = 5) {
   return r.json();
 }
 // El trayecto entero, con el dibujo de cada tramo, para ir guiado.
-export const plan = async (a, b, when, only) => choose(await ask(a, b, when, only));
+// Saliendo ya, manda el que llega antes (cada transbordo cuenta como 5 minutos más).
+export const plan = async (a, b, when, only) => ((await ask(a, b, when, only)).itineraries || []).map((i) => ({ i, c: +new Date(i.endTime) + 3e5 * (i.transfers || 0) })).sort((x, y) => x.c - y.c)[0]?.i || null;
 
 // Formas de ir ahora mismo solo en autobús (o solo en metro): parada, línea, salida y llegada.
 export const ONLY = { bus: 'BUS,TRAM', metro: 'SUBWAY' };
