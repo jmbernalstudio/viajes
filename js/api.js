@@ -4,6 +4,9 @@
 //  - Open-Meteo: ciudades y previsión del tiempo
 import { norm, dist } from './util.js';
 
+// El pueblo portugués es Nazaré; «Nazaret» es la ciudad de Israel.
+export const fixName = (p) => (/^nazaret$/i.test(p.name || '') && p.lat > 39 && p.lat < 40 && p.lon < -8 ? { ...p, name: 'Nazaré' } : p);
+
 const get = async (url, params, signal) => {
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), 12000);
@@ -17,7 +20,7 @@ const get = async (url, params, signal) => {
 
 export async function cities(q, signal) {
   const d = await get('https://geocoding-api.open-meteo.com/v1/search', { name: q, language: 'es', count: 10 }, signal);
-  return (d.results || []).map((c) => ({ name: c.name, country: c.country || '', region: c.admin1 || '', lat: c.latitude, lon: c.longitude, tz: c.timezone || null }));
+  return (d.results || []).map((c) => ({ name: c.name, country: c.country || '', region: c.admin1 || '', lat: c.latitude, lon: c.longitude, tz: c.timezone || null })).map(fixName);
 }
 
 const badImg = /\.svg|logo|flag|bandera|escudo|coat_of|map[a_]|locator|blank/i;
@@ -34,7 +37,7 @@ const wiki = async (lang, params, signal) => {
       photo: src && !badImg.test(decodeURIComponent(src)) ? src : null,
       wiki: { lang, title: p.title }, kind: 'pin',
     };
-  });
+  }).map(fixName);
 };
 
 const clean = (q) => q.replace(/["~:*?\\/|]/g, ' ').trim();

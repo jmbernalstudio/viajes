@@ -5,6 +5,7 @@ import * as api from './api.js';
 import * as ways from './ways.js';
 import { fareOf, best, euro } from './fares.js';
 import { parkingOf, payDays } from './parking.js';
+import { dayPath, carOf } from './route.js';
 import * as geo from './geo.js';
 import { sunset, clock, ics, instant } from './time.js';
 import { state, load, save, trip, parseBackup, onSaveError, isStale, onSave } from './store.js';
@@ -97,8 +98,8 @@ document.addEventListener('error', (e) => {
 const originOf = (p) => {
   const home = cur()?.home;
   if (!home) return { at: geo.pos(), from: '' };
-  const l = p.day ? stopsOf(cur(), p.day) : [], prev = l.slice(0, Math.max(0, l.indexOf(p))).filter(hasPos).at(-1);
-  return prev ? { at: prev, from: 'desde el anterior' } : { at: home, from: 'desde casa' };
+  const l = p.day && dayPath(cur(), stopsOf(cur(), p.day)).legs.get(p.id)?.into.at(-1);
+  return l ? { at: l.a, from: { home: 'desde casa', car: 'desde el coche' }[l.from] || 'desde el anterior', leg: l } : { at: home, from: 'desde casa' };
 };
 const distText = (p) => {
   if (!hasPos(p)) return { d: '', w: 'Sin ubicación' };
@@ -316,15 +317,17 @@ function dayHead(t) {
 
 const WAY = { walk: 'walk', transit: 'train', car: 'car' };
 // Una línea «cómo ir de aquí a allí». Sale al momento con lo que se sabe y se completa al llegar los horarios.
-const wayLine = (a, b, label, tag = 'p', cls = 'leg', day = ui.day) => {
-  const part = [a, b].some((x) => x.day && partOf(x) === 't') ? 't' : 'm', k = ways.keyOf(a, b, day, part), m = dist(a, b);
-  return `<${tag} class="${cls}" ${wayOf(m) === 'transit' ? `data-way="${k}" data-m="${Math.round(m)}" data-label="${label}"` : ''}>${wayHtml(m, label, ways.known(k))}</${tag}>`;
+const wayLine = (a, b, label, tag = 'p', cls = 'leg', day = ui.day, mode = '') => {
+  const part = [a, b].some((x) => x.day && partOf(x) === 't') ? 't' : 'm', k = ways.keyOf(a, b, day, part), m = dist(a, b), f = fareOf(a) && fareOf(a) === fareOf(b) ? 1 : '';
+  return `<${tag} class="${cls}" ${!mode && wayOf(m) === 'transit' ? `data-way="${k}" data-m="${Math.round(m)}" data-label="${label}" data-fare="${f}"` : ''}>${wayHtml(m, label, ways.known(k), f, mode)}</${tag}>`;
 };
-function wayHtml(m, label, r) {
+const legLine = (l, label = l.label, tag, cls) => wayLine(l.a, l.b, label, tag, cls, ui.day, l.mode);
+function wayHtml(m, label, r, fare, mode) {
   const say = (x) => (label ? `${label}, ${x}` : cap(x));
+  if (mode === 'car') return `${icon('car')}<span>${say('en coche')}: ${fmtDist(m)}</span>`;
   if (wayOf(m) !== 'transit' || !r) return `${icon(WAY[wayOf(m)])}<span>${say(wayText(m))}: ${wayInfo(m)}</span>`;
   if (!r.rides.length) return `${icon('walk')}<span>${say('andando')}: ${fmtDist(m)}, unos ${r.min} min</span>`;
-  const c = fareOf(cityOf(cur()));
+  const c = fare && fareOf(cur().home || cityOf(cur()));
   return `${icon('route')}<span>${label ? label + ': ' : ''}${fmtDist(m)}, unos ${r.min} min${r.rides.map((x) => `<small>${lineTag(x.line)}<span>De ${esc(x.from)} a ${esc(x.to)}</span></small>`).join('')}
     ${c ? `<button class="fare" data-act="fares" aria-label="Billete ${euro(c.one)}. Cómo se paga">${icon('ticket')}Billete ${euro(c.one)}${icon('info')}</button>` : ''}</span>`;
 }
@@ -335,7 +338,7 @@ function lineTag(name) {
   return `<b class="line ${color}">${icon(ic)}${esc(cap(name))}</b>`;
 }
 function openFares() {
-  const t = cur(), c = fareOf(cityOf(t));
+  const t = cur(), c = fareOf(t.home || cityOf(t));
   if (!c) return;
   const n = [...document.querySelectorAll('.body [data-way]')].filter((e) => ways.known(e.dataset.way)?.rides.length !== 0).length, b = best(c, n), two = goers(t).length;
   const item = (h, p) => `<h3>${h}</h3><p>${p}</p>`;
@@ -358,11 +361,10 @@ function loadWays(t, on = ui.day) {
   for (const k of new Set([...document.querySelectorAll('[data-way]')].map((e) => e.dataset.way))) {
     if (ways.known(k)) continue;
     ways.find(k, instant(day, k.endsWith('t') ? '16:00' : '10:00', tz)).then((r) => {
-      if (r) document.querySelectorAll(`[data-way="${k}"]`).forEach((e) => { e.innerHTML = wayHtml(+e.dataset.m, e.dataset.label, r); });
+      if (r) document.querySelectorAll(`[data-way="${k}"]`).forEach((e) => { e.innerHTML = wayHtml(+e.dataset.m, e.dataset.label, r, e.dataset.fare); });
     });
   }
 }
-const homeLeg = (t, s, label, back) => (t.home && hasPos(s) ? (back ? wayLine(s, t.home, label) : wayLine(t.home, s, label)) : '');
 function geoRow() {
   if (cur().home) return '';
   const s = geo.geoStatus();
@@ -385,9 +387,12 @@ function renderList(t) {
   }
   if (ui.sorting) return renderSorting(t, list, body);
   const nextId = ui.day === null ? null : list.find((s) => !s.done)?.id;
+  const path = ui.day === null ? null : dayPath(t, list), legsOf = (s) => path?.legs.get(s.id) || { into: [], out: [] };
+  // Entre la mañana y la tarde, el camino se lee en la franja del almuerzo.
+  const firstT = list.find((s) => partOf(s) === 't'), noon = firstT && list.some((s) => partOf(s) === 'm') ? legsOf(firstT).into : [];
+  const inPause = noon.length === 1 && !(firstT.id === nextId && t.home) ? noon[0] : null;
   const rowOf = (s) => {
-    const i = list.indexOf(s), nx = list[i + 1];
-    const leg = ui.day !== null && nx && hasPos(s) && hasPos(nx) ? dist(s, nx) : null;
+    const i = list.indexOf(s), { into, out } = legsOf(s), inside = s.id === nextId && t.home ? into.at(-1) : null;
     const check = `<button class="check" data-act="toggle" data-id="${s.id}" aria-pressed="${s.done}" aria-label="${esc(s.name)}, visitado">${icon('check')}</button>`;
     const num = ui.day === null ? '' : `<span class="num">${i + 1}</span>`;
     const time = s.time ? `<time>${icon('ticket')}${s.time}</time>` : '';
@@ -398,25 +403,22 @@ function renderList(t) {
           <div class="big-in"><h3>${time}${esc(s.name)}</h3>
             <div class="big-row"><p class="far" data-dist="${s.id}" data-fmt="big"></p>
             ${hasPos(s) ? `<a class="btn blue" href="${dirs(s)}" target="_blank" rel="noopener">${icon('nav')}Cómo llegar</a>` : ''}</div>
-            ${ui.day !== null && t.home && hasPos(s) && originOf(s).at ? wayLine(originOf(s).at, s, '', 'p', 'way') : ''}
+            ${inside ? legLine(inside, inside.from ? inside.label : '', 'p', 'way') : ''}
           </div></article>`
       : `<article class="stop ${s.done ? 'done' : ''}">
           <button class="open" data-act="open" data-id="${s.id}"><span class="ph">${photo(s.photo, s.kind, true)}${num}</span>
             <span class="txt"><strong>${time}${esc(s.name)}</strong><span data-dist="${s.id}"></span></span></button>
           ${check}</article>`;
-    const cut = nx && ui.day !== null && partOf(s) !== partOf(nx);
-    const out = ui.day !== null && !i && s.id !== nextId ? homeLeg(t, s, 'Desde casa') : '', back = ui.day !== null && !nx ? homeLeg(t, s, 'Vuelta a casa', true) : '';
-    return `<li>${out}${inner}${back}${cut || (t.home && nx?.id === nextId) ? '' : leg !== null ? wayLine(s, nx, '') : ''}</li>`;
+    const before = into.filter((l) => l !== inside && l !== inPause);
+    return `<li>${before.map((l) => legLine(l)).join('')}${inner}${out.map((l) => legLine(l)).join('')}</li>`;
   };
   const block = (p) => {
     const l = list.filter((s) => partOf(s) === p), name = p === 'm' ? 'Mañana' : 'Tarde';
     return `<section class="part"><header><h3>${name}</h3><button class="btn plain" data-act="add" data-part="${p}" aria-label="Añadir a la ${name.toLowerCase()}">${icon('plus')}Añadir</button></header>
       ${l.length ? `<ol class="stops">${l.map(rowOf).join('')}</ol>` : `<p class="muted">Nada por la ${name.toLowerCase()}.</p>`}</section>`;
   };
-  const lastM = list.filter((s) => partOf(s) === 'm').at(-1), firstT = list.find((s) => partOf(s) === 't');
-  const gap = lastM && firstT && hasPos(lastM) && hasPos(firstT) ? dist(lastM, firstT) : null;
   const rows = ui.day === null ? `<ol class="stops">${list.map(rowOf).join('')}</ol>`
-    : `${block('m')}<p class="pause">${icon('food')}<span>Almuerzo y descanso</span>${gap !== null ? wayLine(lastM, firstT, 'Hasta lo siguiente', 'small', 'way') : ''}</p>${block('t')}`;
+    : `${block('m')}<p class="pause">${icon('food')}<span>Almuerzo y descanso</span>${inPause ? legLine(inPause, inPause.label || 'Hasta lo siguiente', 'small', 'way') : ''}</p>${block('t')}`;
   body.innerHTML = `<div class="scroll">${dayHead(t)}${geoRow()}
     ${rows}
     ${list.length > 1 || ui.day !== null ? `<div class="tools"><button class="btn plain" data-act="sort">${icon('sort')}Cambiar el orden</button>
@@ -425,7 +427,10 @@ function renderList(t) {
   loadWays(t);
   paintDistances();
 }
-const dirs = (s) => `https://maps.apple.com/?daddr=${s.lat},${s.lon}${(geo.pos() || cur()?.home) && dist(geo.pos() || cur().home, s) < 3000 ? '&dirflg=w' : ''}`;
+const dirs = (s) => {
+  const me = geo.pos(), byCar = s.day && originOf(s).leg?.mode === 'car', from = me || (s === cur()?.home ? null : cur()?.home);
+  return `https://maps.apple.com/?daddr=${s.lat},${s.lon}${byCar ? '&dirflg=d' : from ? '&dirflg=' + { walk: 'w', transit: 'r', car: 'd' }[wayOf(dist(from, s))] : ''}`;
+};
 
 /* Reordenar arrastrando */
 function renderSorting(t, list, body) {
@@ -523,10 +528,13 @@ function renderMap(t) {
   L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>' }).addTo(map);
   map.attributionControl.setPrefix(false);
   const ll = pts.map((s) => [s.lat, s.lon]);
-  // La casa entra en el mapa y en el recorrido, salvo que ese día estés de excursión lejos.
-  const home = t.home && dist(t.home, cityOf(t)) < 30000 ? [t.home.lat, t.home.lon] : null, way = home && ll.length ? [home, ...ll, home] : ll;
-  if (home) L.marker(home, { title: t.home.name, alt: 'Tu casa', zIndexOffset: 4000, icon: L.divIcon({ className: 'mk-home', html: icon('house'), iconSize: [40, 40] }) }).addTo(map).on('click', () => openHome());
-  if (ui.day !== null && way.length > 1) L.polyline(way, { color: '#1740D6', weight: 4, opacity: .75, dashArray: '1 9', lineCap: 'round' }).addTo(map);
+  // Cada día sale de la casa, pasa por los sitios (y por la casa o el coche si toca) y vuelve.
+  const xy = (p) => [p.lat, p.lon], path = ui.day === null ? null : dayPath(t, list), home = t.home && (path || dist(t.home, cityOf(t)) < 30000) ? xy(t.home) : null;
+  const way = [...(home ? [home] : []), ...ll, ...(path?.car ? [xy(path.car)] : [])];
+  const spot = (p, ic, name, cls, run) => L.marker(xy(p), { title: name, alt: name, zIndexOffset: 4000, icon: L.divIcon({ className: 'mk-home ' + cls, html: icon(ic), iconSize: [40, 40] }) }).addTo(map).on('click', run);
+  if (home) spot(t.home, 'house', 'Tu casa', '', () => openHome());
+  if (path?.car) spot(path.car, 'car', 'El coche', 'mk-car', () => openCar());
+  path?.all.forEach((l) => L.polyline([xy(l.a), xy(l.b)], { color: '#1740D6', weight: 4, opacity: .75, lineCap: 'round', ...(l.mode === 'car' ? {} : { dashArray: '1 9' }) }).addTo(map));
   const pins = [];
   list.forEach((s, i) => {
     if (!hasPos(s)) return;
@@ -555,6 +563,8 @@ function paintMe() {
 function openStop(id) {
   const t = cur(), s = place(t, id);
   if (!s) return;
+  // El último sitio del día siempre acaba en casa.
+  const ends = s.day && t.home && stopsOf(t, s.day).at(-1) === s ? [['', 'Vuelvo a casa'], ['car', 'Voy a por el coche']] : [['', 'Voy al siguiente'], ['home', 'Vuelvo a casa'], ['car', 'Voy a por el coche']];
   const g = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(s.name + ' ' + cityOf(t, s.day).name)}`;
   openSheet(`<div class="sheet-body stop-sheet">
     <div class="ph hero">${photo(s.photo, s.kind)}<label class="round photo-btn" aria-label="Cambiar la foto">${icon('camera')}<input type="file" accept="image/*" data-file="photo"></label></div>
@@ -569,6 +579,7 @@ function openStop(id) {
     <h3>Día</h3>
     <div class="chips">${[...daysOf(t), null].map((d) => `<button data-act="move" data-id="${s.id}" data-day="${d || ''}" aria-pressed="${s.day === d}">${d ? cap(fmtShort(d)) : 'Decidir más tarde'}</button>`).join('')}</div>
     <div class="partpick" ${s.day ? '' : 'hidden'}><h3>Momento del día</h3><div class="chips">${[['m', 'Mañana'], ['t', 'Tarde']].map(([p, n]) => `<button data-act="part" data-id="${s.id}" data-part="${p}" aria-pressed="${partOf(s) === p}">${n}</button>`).join('')}</div></div>
+    <div class="partpick after" ${s.day ? '' : 'hidden'}><h3>Al terminar aquí</h3><div class="chips">${ends.map(([k, n]) => `<button data-act="after" data-id="${s.id}" data-k="${k}" aria-pressed="${(s.after === 'home' && ends.length < 3 ? '' : s.after || '') === k}">${n}</button>`).join('')}</div></div>
     <label class="field"><span>Hora de la entrada o reserva</span><input type="time" data-set="time"></label>
     <button class="btn plain wide" data-h="no-time" hidden>${icon('close')}Quitar la hora</button>
     <div class="alarm"></div>
@@ -992,15 +1003,36 @@ function openHome(change) {
       <a class="btn blue wide" href="${dirs(h)}" target="_blank" rel="noopener">${icon('nav')}Cómo llegar</a>
       ${parkingOf(h) ? `<button class="btn plain wide" data-act="parking">${icon('parking')}Dónde aparcar</button>`
         : `<a class="btn plain wide" href="https://maps.apple.com/?q=aparcamiento&sll=${h.lat},${h.lon}" target="_blank" rel="noopener">${icon('parking')}Aparcamientos cerca</a>`}
-      <button class="btn plain wide" data-h="change">Cambiar de sitio</button><button class="btn plain wide danger" data-h="off">Quitar</button></div>`);
+      <button class="btn plain wide" data-act="car">${icon('car')}${h && t.car ? 'Dónde está el coche' : 'Guardar dónde está el coche'}</button>
+      <button class="btn plain wide" data-h="change">Cambiar la casa</button><button class="btn plain wide danger" data-h="off">Quitar la casa</button></div>`);
     $('[data-h=change]', sheet).onclick = () => openHome(true);
     $('[data-h=off]', sheet).onclick = () => { t.home = null; save(); closeSheet(); toast('Casa quitada.', { label: 'Deshacer', run: () => { t.home = h; save(); route(); } }); };
     return;
   }
-  openSheet(`${head('¿Dónde te quedas?')}
-    <form class="edit-form" novalidate><div class="edit-body"><p class="muted">El primer sitio de cada día se medirá desde aquí, y los demás desde el anterior.</p>
-      <label class="field"><span>Dirección o nombre del alojamiento</span><input autocomplete="off" autocorrect="off" enterkeyhint="search" placeholder="Rua Augusta 100"></label>
-      <button type="button" class="btn plain" data-h="here">${icon('nav')}Estoy en la casa ahora</button>
+  pickSpot({ title: '¿Dónde te quedas?', why: 'Cada día saldrá de aquí, y los demás sitios se miden desde el anterior.', label: 'Dirección o nombre del alojamiento', here: 'Estoy en la casa ahora', name: 'Tu casa', put: (v) => put(v, 'Casa guardada.') });
+}
+// Dónde está aparcado el coche.
+function saveCar(v) { cur().car = { ...v, at: Date.now() }; save(); closeSheet(); toast('Coche guardado.'); }
+function openCar(change) {
+  const t = cur(), c = t.car, p = t.home && parkingOf(t.home)?.main;
+  if (c && !change) {
+    const when = c.at ? new Intl.DateTimeFormat('es-ES', { weekday: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' }).format(c.at) : '';
+    openSheet(`<div class="sheet-head"><h2>El coche</h2><button class="round soft" data-act="close" aria-label="Cerrar">${icon('close')}</button></div><div class="confirm"><p class="home-at"><strong>${esc(c.name)}</strong>${c.desc ? `<span>${esc(c.desc)}</span>` : ''}${when ? `<span>Guardado el ${when}</span>` : ''}</p>
+      <a class="btn blue wide" href="${dirs(c)}" target="_blank" rel="noopener">${icon('nav')}Ir al coche</a>
+      <button class="btn plain wide" data-h="change">Lo he movido</button><button class="btn plain wide danger" data-h="off">Quitar</button></div>`);
+    $('[data-h=change]', sheet).onclick = () => openCar(true);
+    $('[data-h=off]', sheet).onclick = () => { t.car = null; save(); closeSheet(); toast('Coche quitado.', { label: 'Deshacer', run: () => { t.car = c; save(); route(); } }); };
+    return;
+  }
+  pickSpot({ title: '¿Dónde está el coche?', why: p ? `Mientras no lo guardes, cuento con que está en ${esc(p.name.replace('Aparcamiento ', ''))}.` : 'Así te digo cómo volver a por él.', label: 'Calle o nombre del aparcamiento', here: 'Está aquí, donde estoy yo', name: 'Donde lo aparcaste', put: saveCar,
+    extra: p ? `<button type="button" class="btn plain" data-act="parked">${icon('parking')}Está en ${esc(p.name.replace('Aparcamiento ', ''))}</button>` : '' });
+}
+function pickSpot(o) {
+  const t = cur(), put = o.put;
+  openSheet(`<div class="sheet-head"><h2>${o.title}</h2><button class="round soft" data-act="close" aria-label="Cerrar">${icon('close')}</button></div>
+    <form class="edit-form" novalidate><div class="edit-body"><p class="muted">${o.why}</p>
+      <label class="field"><span>${o.label}</span><input autocomplete="off" autocorrect="off" enterkeyhint="search" placeholder="Rua Augusta 100"></label>
+      <button type="button" class="btn plain" data-h="here">${icon('nav')}${o.here}</button>${o.extra || ''}
       <div class="cities"></div></div>
       <div class="edit-foot"><button class="btn blue wide">Buscar</button></div></form>`, true);
   const form = $('.edit-form', sheet), inp = $('input', form), box = $('.cities', form), ok = $('.edit-foot .btn', form);
@@ -1011,7 +1043,7 @@ function openHome(change) {
     if (q.length < 3) { inp.focus(); return; }
     inp.blur();
     const at = q.match(/(-?\d{1,2}\.\d{3,})\s*,\s*(-?\d{1,3}\.\d{3,})/); // coordenadas o un enlace largo de mapas
-    if (at) return put({ name: 'Tu casa', desc: '', lat: +at[1], lon: +at[2] }, 'Casa guardada.');
+    if (at) return put({ name: o.name, desc: '', lat: +at[1], lon: +at[2] });
     ok.disabled = true; box.innerHTML = '<p class="muted">Buscando…</p>';
     try {
       found = await api.searchMap(q, cityOf(t));
@@ -1022,14 +1054,14 @@ function openHome(change) {
   };
   box.onclick = (e) => {
     const b = e.target.closest('button'), p = b && found[b.dataset.i];
-    if (p) put({ name: p.name, desc: p.desc, lat: p.lat, lon: p.lon }, 'Casa guardada.');
+    if (p) put({ name: p.name, desc: p.desc, lat: p.lat, lon: p.lon });
   };
   $('[data-h=here]', form).onclick = (e) => {
     const b = e.currentTarget;
     b.disabled = true;
     const no = () => { b.disabled = false; toast('No se ha podido leer tu ubicación.'); };
     if (!navigator.geolocation) return no();
-    navigator.geolocation.getCurrentPosition((p) => { if (b.isConnected) put({ name: 'Tu casa', desc: '', lat: p.coords.latitude, lon: p.coords.longitude }, 'Casa guardada.'); }, no, { enableHighAccuracy: true, timeout: 15000 });
+    navigator.geolocation.getCurrentPosition((p) => { if (b.isConnected) put({ name: o.name, desc: '', lat: p.coords.latitude, lon: p.coords.longitude }); }, no, { enableHighAccuracy: true, timeout: 15000 });
   };
 }
 // Dónde dejar el coche: llevarlo desde la casa, volver en transporte y recogerlo al final.
@@ -1044,7 +1076,7 @@ function openParking() {
       <p class="home-at"><strong>${esc(p.name)}</strong><span>${esc(p.desc)}</span></p>
       <div class="fare-day"><span>${fmtRange(t.from, t.to)}</span><strong>${pay.length ? euro(pay.length * p.max) : 'Gratis'}</strong>
         <p>${pay.length ? `Como mucho ${euro(p.max)} al día. Pagas ${pay.length === 1 ? 'un día' : `${pay.length} días`}: ${pay.map((d) => fmtLong(d).split(',')[0] + ' ' + +d.slice(8)).join(', ').replace(/, ([^,]*)$/, ' y $1')}. ` : ''}${p.hours}</p></div>
-      <section><h3>1. Lleva el coche</h3><p class="way">${icon('car')}<span>${fmtDist(dist(h, p) * 1.3)} en coche desde la casa. Deja antes las maletas.</span></p></section>
+      <section><h3>1. Lleva el coche</h3><p class="way">${icon('car')}<span>${fmtDist(dist(h, p) * 1.3)} en coche desde la casa. Deja antes las maletas.</span></p><button class="btn plain wide" data-act="parked">${icon('check')}Ya he aparcado aquí</button></section>
       <section><h3>2. Vuelve a la casa</h3>${wayLine(p, h, '', 'p', 'way', day)}${ride(p, h, 'Volver a la casa')}</section>
       <section><h3>3. El último día, ve a por el coche</h3>${wayLine(h, p, '', 'p', 'way', t.to)}${ride(h, p, 'Ir a por el coche')}</section>
       <section><h3>Si está lleno</h3><p>${esc(c.spare.desc)}</p><a class="btn plain wide" href="${drive(c.spare)}" target="_blank" rel="noopener">${icon('nav')}Ir a Universidade</a></section>
@@ -1209,6 +1241,16 @@ const acts = {
     save();
     b.parentElement.querySelectorAll('button').forEach((o) => o.setAttribute('aria-pressed', o === b));
   },
+  after: (b) => {
+    const t = cur(), s = place(t, b.dataset.id), k = b.dataset.k;
+    if (k === 'home' && !t.home) return toast('Pon primero la casa, en el botón de la casa.');
+    if (k === 'car' && !carOf(t)) return toast('Guarda primero dónde está el coche, en el botón de la casa.');
+    s.after = k || null;
+    save();
+    b.parentElement.querySelectorAll('button').forEach((o) => o.setAttribute('aria-pressed', o === b));
+  },
+  car: () => openCar(),
+  parked: () => { const p = parkingOf(cur().home).main; saveCar({ name: p.name, desc: p.desc, lat: p.lat, lon: p.lon }); },
   lead: (b) => {
     const t = cur(), s = place(t, b.dataset.id), m = +b.dataset.min, l = alarmsOf(s);
     s.alarms = l.includes(m) ? l.filter((x) => x !== m) : [...l, m];
@@ -1334,7 +1376,7 @@ document.addEventListener('visibilitychange', () => {
 addEventListener('hashchange', () => { if (sheet.open && !sheet.classList.contains('out')) closeSheet(); else if (!sheet.open) route(); });
 
 async function boot() {
-  try { await load(); } catch {
+  try { await load(); state.trips.forEach((t) => [t, ...(t.cities || []), ...t.stops].forEach((x) => { x.name = api.fixName(x).name; })); } catch {
     app.innerHTML = `<div class="home"><div class="home-list"><div class="home-empty"><h2>No he podido abrir tus viajes</h2>
       <p>Siguen guardados. El móvil no me deja leerlos ahora mismo.</p></div></div>
       <footer class="home-foot"><button class="btn blue" data-act="retry">Volver a intentarlo</button></footer></div>`;
@@ -1359,9 +1401,34 @@ async function boot() {
   setInterval(() => { if (!document.hidden) cloud.sync(true); }, 30000);
   addEventListener('online', () => cloud.sync(true));
 }
-await boot();
-if (navigator.serviceWorker?.controller) {
-  // Al publicar una versión nueva se ofrece en el momento, sin interrumpir.
-  navigator.serviceWorker.addEventListener('controllerchange', () => toast('Hay una versión nueva.', { label: 'Actualizar', run: () => location.reload() }), { once: true });
+
+/* ---------- Actualizarse sola ---------- */
+// La versión nueva se descarga por detrás y entra en cuanto no estés a mitad de algo: sin avisos ni cerrar la app.
+const PLACE = 'viajes-sitio';
+const SW = 'serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost') ? navigator.serviceWorker : null;
+const idle = () => !sheet.open && !ui.sorting && !$('.auth') && !document.activeElement?.matches('input, textarea') && !$('#toast.on button');
+function swap() {
+  if (!document.hidden && !idle()) return setTimeout(swap, 700);
+  if (sheet.open || $('.auth')) return setTimeout(swap, 700); // en segundo plano tampoco se pierde lo que estés escribiendo
+  try { sessionStorage.setItem(PLACE, JSON.stringify({ id: ui.id, day: ui.day, view: ui.view, y: $('.scroll')?.scrollTop || 0 })); } catch { /* se abre por el día de hoy */ }
+  save(true).finally(() => location.reload());
 }
-if ('serviceWorker' in navigator && location.protocol === 'https:' || location.hostname === 'localhost') navigator.serviceWorker?.register('sw.js').catch(() => {});
+// Tras actualizarse, se queda en el mismo día y a la misma altura.
+function comeBack() {
+  let p = null;
+  try { p = JSON.parse(sessionStorage.getItem(PLACE)); sessionStorage.removeItem(PLACE); } catch { /* nada que recuperar */ }
+  if (!p?.id || p.id !== ui.id) return;
+  ui.day = p.day; ui.view = p.view === 'map' ? 'map' : 'list';
+  renderTrip();
+  if ($('.scroll')) $('.scroll').scrollTop = p.y;
+}
+// La primera instalación también cambia el controlador, pero ahí no hay nada que actualizar.
+if (SW?.controller) SW.addEventListener('controllerchange', swap, { once: true });
+await boot();
+comeBack();
+SW?.register('sw.js', { updateViaCache: 'none' }).then((reg) => {
+  const look = () => { if (!document.hidden && navigator.onLine) reg.update().catch(() => {}); };
+  document.addEventListener('visibilitychange', look);
+  addEventListener('pageshow', look);
+  setInterval(look, 3e5);
+}).catch(() => {});

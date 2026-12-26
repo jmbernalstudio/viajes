@@ -98,11 +98,12 @@ export function cleanTrip(t, keep) {
     id: ident(t.id, 6), name: str(t.name, 80) || 'Viaje', country: str(t.country, 80), lat: t.lat, lon: t.lon,
     from: t.from, to: t.to, photo: img(t.photo), tz: zone(t.tz), ...parseCities(t),
     home: num(t.home?.lat) !== null && num(t.home?.lon) !== null ? { name: str(t.home.name, 120) || 'Tu casa', desc: str(t.home.desc, 200), lat: t.home.lat, lon: t.home.lon } : null,
+    car: num(t.car?.lat) !== null && num(t.car?.lon) !== null ? { name: str(t.car.name, 120) || 'El coche', desc: str(t.car.desc, 200), lat: t.car.lat, lon: t.car.lon, at: num(t.car.at) } : null,
     stops: (Array.isArray(t.stops) ? t.stops : []).map((s) => ({
       id: ident(keep ? s.id : null), name: str(s.name, 120) || 'Sitio', desc: str(s.desc, 300), about: str(s.about, 3000),
       lat: num(s.lat), lon: num(s.lon), photo: img(s.photo), kind: str(s.kind, 10),
       wiki: s.wiki && /^[a-z]{2,3}$/.test(s.wiki.lang) ? { lang: s.wiki.lang, title: str(s.wiki.title, 200) } : null,
-      day: DAY.test(s.day) ? s.day : null, done: !!s.done, time: /^\d\d:\d\d$/.test(s.time) ? s.time : '', part: s.part === 't' || s.part === 'm' ? s.part : undefined,
+      day: DAY.test(s.day) ? s.day : null, done: !!s.done, time: /^\d\d:\d\d$/.test(s.time) ? s.time : '', part: s.part === 't' || s.part === 'm' ? s.part : undefined, after: s.after === 'home' || s.after === 'car' ? s.after : undefined,
       alarms: Array.isArray(s.alarms) ? s.alarms.filter((a) => [0, 30, 60, 120].includes(a)) : undefined, note: str(s.note, 2000),
     })),
   };

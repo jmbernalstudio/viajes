@@ -23,6 +23,8 @@ y abrir http://localhost:8000
 | `js/app.js` | Pantallas y acciones |
 | `js/fares.js` | Precios y billetes por ciudad (revisar cada año) |
 | `js/ways.js` | Qué transporte coger entre dos sitios |
+| `js/route.js` | Recorrido del día: casa, sitios, coche y vuelta |
+| `js/parking.js` | Dónde aparcar en cada ciudad |
 | `js/api.js` | Wikipedia, OpenStreetMap y Open-Meteo |
 | `js/store.js` | Guardado en el móvil, por duplicado, y copias |
 | `js/cloud.js` | Cuenta, sincronización y viajes compartidos |

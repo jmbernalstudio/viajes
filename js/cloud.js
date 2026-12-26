@@ -102,7 +102,7 @@ export const info = (id) => state.sync?.[id] || null;
 
 function applyTo(t, data) {
   const old = new Map(t.stops.map((s) => [s.id, s]));
-  Object.assign(t, data, { stops: data.stops.map((s) => { const o = old.get(s.id); return o ? Object.assign(o, { part: undefined, alarms: undefined }, s) : s; }),
+  Object.assign(t, data, { stops: data.stops.map((s) => { const o = old.get(s.id); return o ? Object.assign(o, { part: undefined, alarms: undefined, after: undefined }, s) : s; }),
     cities: data.cities.map((c) => { const o = t.cities?.find((x) => x.id === c.id); return o?.ideas ? { ...c, ideas: o.ideas } : c; }) });
 }
 
