@@ -1,3 +1,5 @@
+import { dist } from './util.js';
+import { bearing } from './guide.js';
 // Ubicación en vivo. El navegador solo la da con permiso y con la app abierta.
 let id = null;
 let fix = null;
@@ -14,7 +16,10 @@ export function start() {
   if (!navigator.geolocation) { status = 'error'; tell(); return; }
   if (!fix) status = 'wait';
   id = navigator.geolocation.watchPosition((p) => {
-    fix = { lat: p.coords.latitude, lon: p.coords.longitude, acc: p.coords.accuracy };
+    const h = p.coords.heading, was = fix, now = { lat: p.coords.latitude, lon: p.coords.longitude, acc: p.coords.accuracy };
+    // Hacia dónde vas: lo dice el móvil al moverte; si no, se saca de los dos últimos puntos.
+    now.head = Number.isFinite(h) && h !== null && p.coords.speed > 0.3 ? h : was && dist(was, now) > 8 ? bearing(was, now) : was?.head ?? null;
+    fix = now;
     status = 'on';
     tell();
   }, (e) => {

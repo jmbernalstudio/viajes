@@ -11,22 +11,34 @@ const keep = () => {
 const COLOR = { azul: 'azul', amarela: 'amarillo', verde: 'verde', vermelha: 'rojo' };
 const KIND = { SUBWAY: 'metro', TRAM: 'tranvía', BUS: 'bus', FERRY: 'barco', FUNICULAR: 'funicular', CABLE_CAR: 'teleférico', AERIAL_LIFT: 'teleférico' };
 const kind = (m) => KIND[m] || (/RAIL|SUBURBAN/.test(m) ? 'tren' : m === 'COACH' ? 'autocar' : 'transporte');
-const line = (l) => {
+export const line = (l) => {
   const k = kind(l.mode), color = COLOR[(l.routeLongName || '').toLowerCase()];
   return color && k === 'metro' ? `metro ${color}` : k === 'tren' ? 'tren' : `${k} ${l.routeShortName || l.displayName || ''}`.trim();
 };
-const place = (s) => s.name.replace(/\s*\/\s*/g, '-').replace(/\s*\(Metro\)/, '');
+export const place = (s) => s.name.replace(/\s*\/\s*/g, '-').replace(/\s*\(Metro\)/, '');
 
 export const keyOf = (a, b, day, part) => [a.lat, a.lon, b.lat, b.lon].map((n) => n.toFixed(4)).join(',') + `|${day}|${part}`;
 export const known = (k) => memo[k]?.r;
 
 // El trayecto más corto, contando que cada transbordo cansa como 6 minutos más.
+const choose = (d) => (d.itineraries || []).map((i) => ({ i, c: i.duration + 360 * (i.transfers || 0) })).sort((x, y) => x.c - y.c)[0]?.i || null;
 export function pick(d) {
-  const best = (d.itineraries || []).map((i) => ({ i, c: i.duration + 360 * (i.transfers || 0) })).sort((x, y) => x.c - y.c)[0]?.i;
+  const best = choose(d);
   if (!best) return null;
   const rides = best.legs.filter((l) => l.mode !== 'WALK');
   return { min: Math.round(best.duration / 60), kinds: [...new Set(rides.map((l) => kind(l.mode)))], rides: rides.map((l) => ({ line: line(l), from: place(l.from), to: place(l.to) })) };
 }
+
+async function ask(a, b, when) {
+  const q = new URLSearchParams({ fromPlace: `${a.lat},${a.lon}`, toPlace: `${b.lat},${b.lon}`, time: new Date(when).toISOString(), numItineraries: 5 });
+  const here = fareOf(a);
+  if (here && here === fareOf(b)) q.set('transitModes', here.modes);
+  const r = await fetch(`https://api.transitous.org/api/v5/plan?${q}`, { signal: AbortSignal.timeout?.(12000) });
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  return r.json();
+}
+// El trayecto entero, con el dibujo de cada tramo, para ir guiado.
+export const plan = async (a, b, when) => choose(await ask(a, b, when));
 
 const tried = new Map();
 let queue = Promise.resolve();
@@ -35,12 +47,7 @@ export function find(k, when) {
   tried.set(k, Date.now());
   const run = async () => {
     const [p] = k.split('|'), [a, b, c, d] = p.split(',');
-    const q = new URLSearchParams({ fromPlace: `${a},${b}`, toPlace: `${c},${d}`, time: new Date(when).toISOString(), numItineraries: 5 });
-    const here = fareOf({ lat: +a, lon: +b }), there = fareOf({ lat: +c, lon: +d });
-    if (here && here === there) q.set('transitModes', here.modes);
-    const r = await fetch(`https://api.transitous.org/api/v5/plan?${q}`, { signal: AbortSignal.timeout?.(12000) });
-    if (!r.ok) throw new Error('HTTP ' + r.status);
-    const way = pick(await r.json());
+    const way = pick(await ask({ lat: +a, lon: +b }, { lat: +c, lon: +d }, when));
     if (way) { memo[k] = { r: way, at: Date.now() }; keep(); }
     await new Promise((ok) => setTimeout(ok, 250));
     return way;

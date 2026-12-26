@@ -6,6 +6,7 @@ import * as ways from './ways.js';
 import { fareOf, best, euro } from './fares.js';
 import { parkingOf, payDays } from './parking.js';
 import { dayPath, carOf } from './route.js';
+import * as guide from './guide.js';
 import * as geo from './geo.js';
 import { sunset, clock, ics, instant } from './time.js';
 import { state, load, save, trip, parseBackup, onSaveError, isStale, onSave } from './store.js';
@@ -269,6 +270,7 @@ function renderTrip() {
   destroyMap();
   const loose = stopsOf(t, null);
   if (ui.day === null && !loose.length) ui.day = homeDay(t);
+  if (going(t)) return renderGo(t);
   app.innerHTML = `<div class="screen">
     <header class="top">${t.photo ? `<img src="${esc(t.photo)}" alt="">` : ''}
       <div class="top-row"><a class="round" href="#/" aria-label="Volver a mis viajes">${icon('back')}</a>
@@ -549,15 +551,109 @@ function renderMap(t) {
   if (way.length) map.fitBounds(way, { paddingTopLeft: [48, 88], paddingBottomRight: [48, 40], maxZoom: 16, animate: false });
   spread();
   if (!pts.length) { const n = $('.map-note'); n.hidden = false; n.textContent = 'Los sitios que añadas aparecerán aquí.'; }
+  const path_ = path?.all.length ? path : null;
+  if (path_ && ui.day >= today()) $('.body').insertAdjacentHTML('beforeend', `<button class="btn blue go-start" data-act="go">${icon('nav')}Iniciar el día</button>`);
   paintMe();
 }
 function paintMe() {
   const p = geo.pos(), b = $('.map-me');
   if (b) b.hidden = !!p;
   if (!map || !p) return;
+  const who = cloud.user() && state.me;
   if (meDot) meDot.setLatLng([p.lat, p.lon]);
-  else meDot = L.marker([p.lat, p.lon], { interactive: false, zIndexOffset: 5000, icon: L.divIcon({ className: 'me', iconSize: [20, 20] }) }).addTo(map);
+  else meDot = L.marker([p.lat, p.lon], { interactive: false, zIndexOffset: 5000, icon: who ? L.divIcon({ className: 'me-pic', html: `<i></i>${face(who)}`, iconSize: [48, 48] }) : L.divIcon({ className: 'me', html: '<i></i>', iconSize: [20, 20] }) }).addTo(map);
+  const arrow = $('i', meDot.getElement());
+  arrow.hidden = p.head == null;
+  if (p.head != null) arrow.style.transform = `rotate(${p.head}deg)`;
 }
+
+/* ---------- Día en marcha: guiado hasta el siguiente sitio ---------- */
+const GO = 'viajes-marcha';
+let go = null, trip_ = null, lines = [], follow = true, lock = null;
+try { go = JSON.parse(localStorage.getItem(GO)); if (go && !(go.day >= today() && Array.isArray(go.passed))) go = null; } catch { /* no había ninguno */ }
+const keepGo = () => { try { go ? localStorage.setItem(GO, JSON.stringify(go)) : localStorage.removeItem(GO); } catch { /* sin sitio: solo se pierde al cerrar */ } };
+const going = (t) => go?.id === t.id && go.day === ui.day && ui.view === 'map';
+// Lo siguiente del recorrido: un sitio, la casa o el coche.
+function nextLeg(t) {
+  const all = dayPath(t, stopsOf(t, go.day)).all, me = geo.pos();
+  const seen = (l) => go.passed.includes(l.key) || (l.to === 'stop' && l.b.done);
+  const l = all[all.reduce((n, x, i) => (seen(x) ? i : n), -1) + 1] || null;
+  // Si aún estás de viaje hacia la ciudad, lo primero es la casa.
+  if (l && me && t.home && !go.passed.includes('llegada') && l === all[0] && dist(me, t.home) > 30000) return { a: me, b: t.home, to: 'home', key: 'llegada', mode: 'car' };
+  return l;
+}
+const legName = (l) => (l.to === 'home' ? 'Tu casa' : l.to === 'car' ? 'El coche' : l.b.name);
+const goMode = (l, from) => { const w = wayOf(dist(from, l.b)); return l.mode === 'car' && w !== 'walk' ? 'car' : w; };
+const LINE = { 'metro azul': '#2C66B0', 'metro amarillo': '#E0A000', 'metro verde': '#00786A', 'metro rojo': '#C8185A' };
+async function awake() { try { lock = await navigator.wakeLock?.request('screen'); } catch { lock = null; } }
+
+function renderGo(t) {
+  const l = nextLeg(t);
+  if (!l) { endGo('Día terminado.'); return renderTrip(); }
+  destroyMap(); lines = [];
+  app.innerHTML = `<div class="screen going"><section class="go-top" aria-live="polite"></section>
+    <main class="body"><div id="map"></div><button class="round map-me" data-act="go-center" aria-label="Volver a centrar" hidden>${icon('nav')}</button></main>
+    <section class="go-card"><div class="go-to"><span class="ph">${l.to === 'stop' ? photo(l.b.photo, l.b.kind, true) : `<span class="nophoto">${icon(l.to === 'home' ? 'house' : 'car')}</span>`}</span>
+        <div><strong>${esc(legName(l))}</strong><span class="go-left">Buscando el camino…</span></div>
+        <button class="round soft" data-act="go-end" aria-label="Terminar">${icon('close')}</button></div>
+      <div class="way go-rides"><span></span></div>
+      <div class="row"><button class="btn yellow" data-act="go-next">${icon('check')}He llegado</button><a class="btn plain" target="_blank" rel="noopener">${icon('map')}Abrir en Mapas</a></div></section></div>`;
+  upright.fixMap();
+  const from = geo.pos() || l.a;
+  map = L.map('map', { zoomControl: false }).setView([from.lat, from.lon], 16);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>, rutas <a href="https://routing.openstreetmap.de/about.html" target="_blank" rel="noopener">FOSSGIS</a>' }).addTo(map);
+  map.attributionControl.setPrefix(false);
+  L.marker([l.b.lat, l.b.lon], { alt: legName(l), icon: l.to === 'stop' ? L.divIcon({ className: 'mk', html: `<span>${photo(l.b.photo, l.b.kind, true)}</span>`, iconSize: [PIN, PIN] }) : L.divIcon({ className: 'mk-home' + (l.to === 'car' ? ' mk-car' : ''), html: icon(l.to === 'home' ? 'house' : 'car'), iconSize: [40, 40] }) }).addTo(map);
+  follow = true;
+  map.on('dragstart', () => { follow = false; $('.map-me').hidden = false; });
+  if (trip_?.key !== l.key) trip_ = { key: l.key, r: null, at: 0, lost: 0 };
+  paintGo(true);
+}
+function paintGo(fresh) {
+  const t = cur();
+  if (!t || !going(t) || !map || !$('.going')) return;
+  const l = nextLeg(t), me = geo.pos(), from = me || l?.a, w = trip_;
+  if (!l || l.key !== w?.key) return renderTrip();
+  paintMe();
+  if ($('.map-me') && follow) $('.map-me').hidden = true;
+  const mode = goMode(l, from), s = w.r && guide.snap(w.r, from), wide = w.r?.mode === 'transit' ? 400 : w.r?.mode === 'car' ? 120 : 60;
+  w.lost = s && s.off > wide + Math.min(me?.acc || 0, 100) ? w.lost + 1 : 0;
+  $('.go-card a').href = `https://maps.apple.com/?${me ? '' : `saddr=${from.lat},${from.lon}&`}daddr=${l.b.lat},${l.b.lon}&dirflg=${{ walk: 'w', transit: 'r', car: 'd' }[mode]}`;
+  // Se pide el camino al empezar y si te sales de él, nunca más de una vez cada 20 segundos.
+  if ((!w.r || w.lost > 1 || (w.guess && me)) && !w.busy && Date.now() - w.at > 20000) {
+    w.busy = true; w.at = Date.now();
+    guide.route(from, l.b, mode).then((r) => { w.r = r; w.lost = 0; w.guess = !me; w.bad = false; }, () => { w.bad = true; }).finally(() => { w.busy = false; if (trip_ === w) paintGo(true); });
+  }
+  lines.forEach((x) => x.remove()); lines = [];
+  const draw = (pts, o) => lines.push(L.polyline(pts, { color: '#fff', weight: 11, opacity: .9, lineCap: 'round', interactive: false }).addTo(map), L.polyline(pts, { color: '#1740D6', weight: 7, lineCap: 'round', interactive: false, ...o }).addTo(map));
+  const top = $('.go-top'), left = $('.go-left'), tell = (ic, a, b) => { top.innerHTML = `${icon(ic)}<div><strong>${esc(a)}</strong>${b ? `<span>${esc(b)}</span>` : ''}</div>`; };
+  const gps = me ? '' : geo.geoStatus() === 'denied' ? 'Sin permiso de ubicación: te marco el camino desde el punto anterior.' : 'Buscando tu ubicación…';
+  if (!w.r) {
+    draw([[from.lat, from.lon], [l.b.lat, l.b.lon]], { dashArray: '1 12' });
+    left.textContent = w.bad ? `${fmtDist(dist(from, l.b))} en línea recta` : 'Buscando el camino…';
+    tell('nav', w.bad ? 'No encuentro el camino por las calles' : `Hacia ${legName(l)}`, w.bad ? 'Lo intento otra vez en unos segundos.' : gps);
+  } else {
+    guide.rest(w.r, s).forEach((p) => draw(p.pts, p.kind === 'ride' ? { color: LINE[p.line] || '#14203D' } : p.kind === 'walk' && w.r.mode === 'transit' ? { dashArray: '1 12' } : {}));
+    const m = w.r.len - s.done, min = Math.max(1, Math.round((w.r.sec * m) / (w.r.len || 1) / 60)), here = dist(from, l.b);
+    left.textContent = `${fmtDist(m)}, ${min < 60 ? `${min} min` : `${Math.floor(min / 60)} h ${min % 60} min`}, a las ${new Intl.DateTimeFormat('es-ES', { hour: '2-digit', minute: '2-digit' }).format(Date.now() + min * 6e4)}`;
+    const p = w.r.parts[w.r.part[s.i]], ride = w.r.parts.slice(w.r.part[s.i]).find((x) => x.kind === 'ride');
+    if (me && here < (w.r.mode === 'car' ? 120 : 50)) tell('check', 'Has llegado', legName(l));
+    else if (w.r.mode === 'transit') {
+      if (p.kind === 'ride') tell('train', `Baja en ${p.to}`, `Vas en ${p.line}`);
+      else if (ride) tell('walk', `Ve andando a ${ride.from}`, `Allí coge el ${ride.line}${ride.head ? `, dirección ${ride.head}` : ''}`);
+      else tell('walk', `Ve andando a ${legName(l)}`, gps);
+    } else {
+      const n = w.r.steps.find((x) => x.at > s.done + 8);
+      if (n && n.m !== 'arrive') tell(/left/.test(n.m) ? 'left' : /right/.test(n.m) ? 'right' : 'up', `${n.t} en ${fmtDist(n.at - s.done)}`, n.name || gps);
+      else tell('up', 'Sigue recto', `${fmtDist(m)} hasta ${legName(l)}`);
+    }
+    $('.go-rides > span').innerHTML = w.r.parts.filter((x, i) => x.kind === 'ride' && i >= w.r.part[s.i]).map((x) => `<small>${lineTag(x.line)}<span>De ${esc(x.from)} a ${esc(x.to)}${x.dep && tzOf(t, go.day) ? `, sale a las ${clock(new Date(x.dep), tzOf(t, go.day))}` : ''}</span></small>`).join('');
+  }
+  if (!follow) return;
+  if (me) map.setView([me.lat, me.lon], fresh ? (mode === 'car' ? 15 : 17) : map.getZoom(), { animate: !fresh });
+  else if (w.r && fresh) map.fitBounds(w.r.pts, { padding: [48, 48], animate: false });
+}
+function endGo(msg) { go = null; trip_ = null; keepGo(); lock?.release?.().catch(() => {}); lock = null; if (msg) toast(msg); }
 
 /* ---------- Ficha de un sitio ---------- */
 function openStop(id) {
@@ -1241,6 +1337,21 @@ const acts = {
     save();
     b.parentElement.querySelectorAll('button').forEach((o) => o.setAttribute('aria-pressed', o === b));
   },
+  go: () => {
+    go = { id: ui.id, day: ui.day, passed: [] }; trip_ = null; keepGo();
+    if (!nextLeg(cur())) { endGo(); return toast('Ya has visitado todos los sitios de este día.'); }
+    if (!state.geo) { state.geo = true; save(); }
+    geo.start(); awake(); renderTrip();
+  },
+  'go-next': () => {
+    const t = cur(), l = nextLeg(t), was = structuredClone(go);
+    if (!l) return renderTrip();
+    if (l.to === 'stop') { l.b.done = true; save(); } else { go.passed.push(l.key); keepGo(); }
+    renderTrip();
+    if (go) toast(`${legName(l)}: hecho.`, { label: 'Deshacer', run: () => { if (l.to === 'stop') { l.b.done = false; save(); } go = was; keepGo(); renderTrip(); } });
+  },
+  'go-end': () => { endGo(); renderTrip(); },
+  'go-center': () => { follow = true; geo.pos() ? paintGo(true) : geo.retry(); },
   after: (b) => {
     const t = cur(), s = place(t, b.dataset.id), k = b.dataset.k;
     if (k === 'home' && !t.home) return toast('Pon primero la casa, en el botón de la casa.');
@@ -1348,7 +1459,7 @@ function route() {
   const t = trip(m[1]);
   if (!t) { location.replace('#/'); return; }
   if (ui.id !== t.id) {
-    Object.assign(ui, { part: 'm', look: null, id: t.id, view: 'list', sorting: false, day: homeDay(t) });
+    Object.assign(ui, { part: 'm', look: null, id: t.id, view: 'list', sorting: false, day: homeDay(t) }, go?.id === t.id ? { day: go.day, view: 'map' } : {});
     app.innerHTML = '';
     if (state.geo) geo.start();
     loadZone(t);
@@ -1359,7 +1470,8 @@ function route() {
 }
 let lastStatus;
 geo.onGeo(() => {
-  paintMe(); paintDistances();
+  if ($('.going')) paintGo(); else paintMe();
+  paintDistances();
   if (geo.geoStatus() !== lastStatus) {
     lastStatus = geo.geoStatus();
     const el = $('.geo');
@@ -1370,6 +1482,7 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) return geo.stop();
   if (isStale() && !sheet.open) return location.reload();
   if (state.geo && ui.id) geo.start();
+  if ($('.going')) { awake(); paintGo(true); }
   if (ui.id && cur()) loadWeather(cur());
   cloud.sync(true);
 });
@@ -1406,7 +1519,7 @@ async function boot() {
 // La versión nueva se descarga por detrás y entra en cuanto no estés a mitad de algo: sin avisos ni cerrar la app.
 const PLACE = 'viajes-sitio';
 const SW = 'serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost') ? navigator.serviceWorker : null;
-const idle = () => !sheet.open && !ui.sorting && !$('.auth') && !document.activeElement?.matches('input, textarea') && !$('#toast.on button');
+const idle = () => !$('.going') && !sheet.open && !ui.sorting && !$('.auth') && !document.activeElement?.matches('input, textarea') && !$('#toast.on button');
 function swap() {
   if (!document.hidden && !idle()) return setTimeout(swap, 700);
   if (sheet.open || $('.auth')) return setTimeout(swap, 700); // en segundo plano tampoco se pierde lo que estés escribiendo
@@ -1427,6 +1540,7 @@ if (SW?.controller) SW.addEventListener('controllerchange', swap, { once: true }
 await boot();
 comeBack();
 SW?.register('sw.js', { updateViaCache: 'none' }).then((reg) => {
+  if (!reg) return;
   const look = () => { if (!document.hidden && navigator.onLine) reg.update().catch(() => {}); };
   document.addEventListener('visibilitychange', look);
   addEventListener('pageshow', look);

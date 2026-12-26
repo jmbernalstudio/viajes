@@ -509,3 +509,30 @@ time .i, .wx .i, .leg .i, .me-photo > i .i { width: 16px; height: 16px; }
 .btn[hidden] { display: none; }
 .mk-car { background: #1740D6; }
 .stops li > .leg + .leg { margin-top: 0; }
+
+/* Tú en el mapa: tu foto, con una flecha hacia donde vas */
+.me-pic { position: relative; }
+.me-pic .face { position: absolute; inset: 0; width: 48px; height: 48px; border: 3px solid #fff; box-shadow: 0 2px 8px rgb(8 16 52 / .4); }
+.me-pic i, .me i { position: absolute; inset: -14px; }
+.me i { inset: -18px; }
+.me-pic i::before, .me i::before { content: ''; position: absolute; left: 50%; top: 0; margin-left: -10px; border: 10px solid transparent; border-top: 0; border-bottom: 14px solid #1740D6; }
+.me-pic i[hidden], .me i[hidden] { display: none; }
+
+/* Día en marcha */
+.go-start { position: absolute; left: 16px; right: 80px; bottom: 32px; z-index: 500; box-shadow: 0 2px 8px rgb(8 16 52 / .3); }
+.going .map-me { bottom: 32px; }
+.go-top { flex: none; display: flex; align-items: center; gap: 16px; min-height: calc(var(--top) + 88px); padding: calc(var(--top) + 16px) 24px 16px; background: var(--paper); }
+.go-top > .i { flex: none; width: 40px; height: 40px; color: var(--link); }
+.go-top div { min-width: 0; }
+.go-top strong { display: block; font-size: var(--t2); line-height: 1.2; font-weight: 800; letter-spacing: -.02em; }
+.go-top span { display: block; margin-top: 4px; color: var(--soft); }
+.go-card { flex: none; padding: 16px 24px 24px; background: var(--paper); border-top: 1px solid var(--line); }
+.go-to { display: flex; align-items: center; gap: 16px; }
+.go-to .ph { flex: none; width: 56px; height: 56px; border-radius: 16px; overflow: hidden; }
+.go-to > div { flex: 1; min-width: 0; }
+.go-to strong { display: block; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.go-to div span { color: var(--soft); }
+.go-card .row { margin-top: 16px; }
+.go-card .row .btn { flex: 1; padding-inline: 8px; }
+.go-rides > span:empty { display: none; }
+.me-pic .face img { width: 100% !important; height: 100% !important; max-width: none; object-fit: cover; border-radius: 50%; }

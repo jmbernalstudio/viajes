@@ -12,8 +12,10 @@ export function dayPath(t, list) {
   const home = t.home, car = carOf(t), stops = list.filter(hasPos), legs = new Map(), all = [];
   let at = home || null, kind = home ? 'home' : '', driving = false, car_ = false;
   const FROM = { home: 'Desde casa', car: 'Desde el coche' };
+  let last_ = 'inicio';
   const leg = (to, k, label) => {
-    const byCar = driving && wayOf(dist(at, to)) !== 'walk', l = { a: at, b: to, from: kind, mode: byCar ? 'car' : '', label: label || FROM[kind] || '' };
+    const byCar = driving && wayOf(dist(at, to)) !== 'walk', l = { a: at, b: to, from: kind, mode: byCar ? 'car' : '', label: label || FROM[kind] || '', to: k || 'stop', key: k ? `${k}:${last_}` : to.id };
+    if (!k) last_ = to.id;
     all.push(l); at = to; kind = k;
     return l;
   };
