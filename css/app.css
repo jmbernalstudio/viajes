@@ -537,3 +537,16 @@ time .i, .wx .i, .leg .i, .me-photo > i .i { width: 16px; height: 16px; }
 .go-card .row .btn { flex: 1; padding-inline: 8px; }
 .go-rides > span:empty { display: none; }
 .me-pic .face img { width: 100% !important; height: 100% !important; max-width: none; object-fit: cover; border-radius: 50%; }
+
+/* Dónde comprar o recargar la tarjeta */
+.shops-from { color: var(--soft); }
+.shops { display: grid; margin-top: 8px; }
+.shops a { display: flex; align-items: center; gap: 16px; padding: 16px 0; border-bottom: 1px solid var(--line); color: var(--ink); text-decoration: none; }
+.shops a > span { flex: 1; min-width: 0; display: grid; gap: 4px; }
+.shops strong { font-weight: 800; }
+.shops span span { color: var(--soft); }
+.shops .leg { margin: 4px 0 0; padding: 0; display: block; border: 0; }
+.shops .leg::before { display: none; }
+.shops .leg .line { margin: 0; }
+.shops .leg small { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; }
+.shops a > .i { flex: none; color: var(--link); }

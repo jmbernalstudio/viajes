@@ -7,6 +7,7 @@ import { fareOf, best, euro } from './fares.js';
 import { parkingOf, payDays } from './parking.js';
 import { dayPath, carOf } from './route.js';
 import * as guide from './guide.js';
+import { shopsNear } from './shops.js';
 import * as geo from './geo.js';
 import { sunset, clock, ics, instant } from './time.js';
 import { state, load, save, trip, parseBackup, onSaveError, isStale, onSave } from './store.js';
@@ -349,13 +350,37 @@ function openFares() {
       ${n ? `<div class="fare-day"><span>${cap(fmtLong(ui.day).split(',')[0])}, ${n} ${n === 1 ? 'viaje' : 'viajes'} en transporte</span><strong>${euro(b.cost)}</strong><span>por persona${two > 1 ? `, ${euro(b.cost * two)} entre los ${two}` : ''}</span>
         <p>${b.kind === 'day' ? `Compra el de 24 horas. Sueltos te costarían ${euro(n * c.one)}.` : `Compra ${n === 1 ? 'un billete suelto' : `${n} billetes sueltos`}. El de 24 horas cuesta ${euro(c.day)} y compensa a partir de ${Math.floor(c.day / c.one) + 1} viajes.`}</p></div>` : ''}
       ${item(`Paga siempre con la tarjeta ${c.card}`, `Cuesta ${euro(c.cardPrice)}. ${c.what}`)}
-      ${item('Dónde comprarla', c.where)}
+      ${item('Dónde comprarla o recargarla', c.where)}
+      <button class="btn blue wide" data-act="shops">${icon('pin')}Ver las más cercanas</button>
       ${item('Qué cargar', `<b>${euro(c.one)}</b> ${c.one_}<br><b>${euro(c.day)}</b> ${c.day_}`)}
       ${item('Cómo se usa', c.use)}
       ${item('Si no la llevas', c.alt)}
       <a class="btn plain wide" href="${c.url}" target="_blank" rel="noopener">Ver los precios oficiales</a>
       <p class="hint">Precios comprobados en ${c.checked}.</p>
     </div>`);
+}
+// Dónde comprar o recargar la tarjeta, de más cerca a más lejos de donde estás.
+function openShops() {
+  const c = fareOf(cur().home || cityOf(cur()));
+  if (!c) return;
+  if (!state.geo) { state.geo = true; save(); }
+  geo.start();
+  openSheet(`<div class="sheet-head"><h2>Comprar o recargar la tarjeta</h2><button class="round soft" data-act="close" aria-label="Cerrar">${icon('close')}</button></div>
+    <div class="sheet-body fares"><p class="shops-from" aria-live="polite"></p><div class="shops"></div>
+      <h3>La primera vez</h3><p>En la máquina, elige comprar una tarjeta nueva (${euro(c.cardPrice)}) y qué billete cargar. Una por persona.</p>
+      <h3>Para recargar</h3><p>Pon la tarjeta en el lector de la máquina y elige el mismo tipo de billete que ya llevas. Hasta que no lo gastes, no deja cargar otro distinto.</p>
+      <h3>También en tiendas</h3><p>Las que tienen el cartel de Payshop y las oficinas de correos (CTT).</p>
+      <a class="btn plain wide shops-pay" target="_blank" rel="noopener">${icon('shop')}Buscar Payshop cerca</a></div>`);
+  paintShops();
+}
+function paintShops() {
+  const box = $('.shops', sheet);
+  if (!sheet.open || !box) return;
+  const t = cur(), me = geo.pos(), city = t.home || cityOf(t), here = me && fareOf(me), from = here ? me : city;
+  $('.shops-from', sheet).textContent = here ? 'Desde donde estás ahora. Hay máquinas en todas las estaciones de metro.'
+    : `${me ? 'Aún no estás en la ciudad' : geo.geoStatus() === 'denied' ? 'Sin permiso de ubicación' : 'Buscando tu ubicación'}: de momento, desde ${t.home ? 'tu casa' : 'el centro'}.`;
+  box.innerHTML = shopsNear(from).map((s) => `<a href="https://maps.apple.com/?daddr=${s.lat},${s.lon}&dirflg=${{ walk: 'w', transit: 'r', car: 'r' }[wayOf(s.m)]}" target="_blank" rel="noopener"><span><strong>${esc(s.name)}</strong><span>${wayInfo(s.m)}</span>${s.train ? '<span>Estación de tren. Aquí carga solo saldo (zapping): vale para metro, bus y tranvía.</span>' : `<span class="leg"><small>${s.lines.map(lineTag).join('')}</small></span>`}</span>${icon('nav')}</a>`).join('');
+  $('.shops-pay', sheet).href = `https://maps.apple.com/?q=Payshop&sll=${from.lat},${from.lon}`;
 }
 function loadWays(t, on = ui.day) {
   const day = on < today() ? today() : on, tz = tzOf(t, on);
@@ -1312,6 +1337,7 @@ const acts = {
       <button data-act="edit-trip">${icon('calendar')}Cambiar nombre o fechas</button>
       ${cur().stops.some((s) => s.day && s.time) ? `<button data-act="alarm-all">${icon('bell')}Pasar todas las entradas al Calendario</button>` : ''}
       <button data-act="backup-trip">${icon('download')}Enviar o guardar una copia</button>
+      ${fareOf(cur().home || cityOf(cur())) ? `<button data-act="shops">${icon('ticket')}Comprar o recargar la tarjeta</button>` : ''}
       <button class="danger" data-act="ask-del">${icon('trash')}${cloud.info(cur().id)?.mine === false ? 'Salir del viaje' : 'Eliminar viaje'}</button>
       ${goers(cur()).length > 1 && cloud.info(cur().id)?.mine ? '<p>Si lo eliminas, desaparece también para los demás.</p>' : ''}</div>`),
   'edit-trip': () => openTripForm(cur()),
@@ -1378,6 +1404,7 @@ const acts = {
   open: (b) => openStop(b.dataset.id),
   home: () => openHome(),
   fares: () => openFares(),
+  shops: () => openShops(),
   parking: () => openParking(),
   geo: () => { state.geo = true; save(); geo.retry(); },
   sort: () => { hideToast(); ui.sorting = true; renderTrip(); },
@@ -1473,6 +1500,7 @@ function route() {
 }
 let lastStatus;
 geo.onGeo(() => {
+  paintShops();
   if ($('.going')) paintGo(); else paintMe();
   paintDistances();
   if (geo.geoStatus() !== lastStatus) {

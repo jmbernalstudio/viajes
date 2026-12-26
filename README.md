@@ -25,6 +25,7 @@ y abrir http://localhost:8000
 | `js/ways.js` | Qué transporte coger entre dos sitios |
 | `js/route.js` | Recorrido del día: casa, sitios, coche y vuelta |
 | `js/guide.js` | Día en marcha: línea por las calles hasta el siguiente sitio |
+| `js/shops.js` | Dónde comprar o recargar la tarjeta de transporte |
 | `js/parking.js` | Dónde aparcar en cada ciudad |
 | `js/api.js` | Wikipedia, OpenStreetMap y Open-Meteo |
 | `js/store.js` | Guardado en el móvil, por duplicado, y copias |
