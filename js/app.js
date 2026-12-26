@@ -548,7 +548,7 @@ function renderMap(t) {
   });
   const spread = () => spreadPins(pins);
   map.on('zoomend', spread);
-  if (way.length) map.fitBounds(way, { paddingTopLeft: [48, 88], paddingBottomRight: [48, 40], maxZoom: 16, animate: false });
+  if (way.length) map.fitBounds(way, { paddingTopLeft: [48, 88], paddingBottomRight: [48, path?.all.length && ui.day >= today() ? 104 : 40], maxZoom: 16, animate: false });
   spread();
   if (!pts.length) { const n = $('.map-note'); n.hidden = false; n.textContent = 'Los sitios que añadas aparecerán aquí.'; }
   const path_ = path?.all.length ? path : null;

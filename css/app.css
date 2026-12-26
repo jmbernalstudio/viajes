@@ -519,7 +519,8 @@ time .i, .wx .i, .leg .i, .me-photo > i .i { width: 16px; height: 16px; }
 .me-pic i[hidden], .me i[hidden] { display: none; }
 
 /* Día en marcha */
-.go-start { position: absolute; left: 16px; right: 80px; bottom: 32px; z-index: 500; box-shadow: 0 2px 8px rgb(8 16 52 / .3); }
+.go-start { position: absolute; left: 24px; right: 24px; bottom: 24px; z-index: 500; box-shadow: 0 2px 8px rgb(8 16 52 / .3); }
+.body:has(.go-start) .map-me { right: 24px; bottom: 88px; } /* encima, para que el botón ocupe todo el ancho */
 .going .map-me { bottom: 32px; }
 .go-top { flex: none; display: flex; align-items: center; gap: 16px; min-height: calc(var(--top) + 88px); padding: calc(var(--top) + 16px) 24px 16px; background: var(--paper); }
 .go-top > .i { flex: none; width: 40px; height: 40px; color: var(--link); }
