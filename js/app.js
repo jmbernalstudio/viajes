@@ -620,7 +620,9 @@ function paintGo(fresh) {
   w.lost = s && s.off > wide + Math.min(me?.acc || 0, 100) ? w.lost + 1 : 0;
   $('.go-card a').href = `https://maps.apple.com/?${me ? '' : `saddr=${from.lat},${from.lon}&`}daddr=${l.b.lat},${l.b.lon}&dirflg=${{ walk: 'w', transit: 'r', car: 'd' }[mode]}`;
   // Se pide el camino al empezar y si te sales de él, nunca más de una vez cada 20 segundos.
-  if ((!w.r || w.lost > 1 || (w.guess && me)) && !w.busy && Date.now() - w.at > 20000) {
+  // Si el metro o el bus ya ha salido y sigues camino de la parada, se busca el siguiente.
+  const n0 = s ? w.r.part[s.i] : 0, bus = s && w.r.parts[n0].kind === 'walk' && w.r.parts.slice(n0).find((x) => x.kind === 'ride'), missed = bus && bus.dep && Date.now() > +new Date(bus.dep) + 60000;
+  if ((!w.r || w.lost > 1 || missed || (w.guess && me)) && !w.busy && Date.now() - w.at > 20000) {
     w.busy = true; w.at = Date.now();
     guide.route(from, l.b, mode).then((r) => { w.r = r; w.lost = 0; w.guess = !me; w.bad = false; }, () => { w.bad = true; }).finally(() => { w.busy = false; if (trip_ === w) paintGo(true); });
   }
@@ -634,8 +636,8 @@ function paintGo(fresh) {
     tell('nav', w.bad ? 'No encuentro el camino por las calles' : `Hacia ${legName(l)}`, w.bad ? 'Lo intento otra vez en unos segundos.' : gps);
   } else {
     guide.rest(w.r, s).forEach((p) => draw(p.pts, p.kind === 'ride' ? { color: LINE[p.line] || '#14203D' } : p.kind === 'walk' && w.r.mode === 'transit' ? { dashArray: '1 12' } : {}));
-    const m = w.r.len - s.done, min = Math.max(1, Math.round((w.r.sec * m) / (w.r.len || 1) / 60)), here = dist(from, l.b);
-    left.textContent = `${fmtDist(m)}, ${min < 60 ? `${min} min` : `${Math.floor(min / 60)} h ${min % 60} min`}, a las ${new Intl.DateTimeFormat('es-ES', { hour: '2-digit', minute: '2-digit' }).format(Date.now() + min * 6e4)}`;
+    const m = w.r.len - s.done, end = w.r.end ? new Date(w.r.end) - Date.now() : 0 /* en transporte manda el horario, con la espera incluida */, min = Math.max(1, Math.round(end > 0 ? end / 6e4 : (w.r.sec * m) / (w.r.len || 1) / 60)), here = dist(from, l.b);
+    left.textContent = `${fmtDist(m)}, ${min < 60 ? `${min} min` : `${Math.floor(min / 60)} h ${min % 60} min`}, a las ${clock(Date.now() + min * 6e4, tzOf(t, go.day) || undefined)}`;
     const p = w.r.parts[w.r.part[s.i]], ride = w.r.parts.slice(w.r.part[s.i]).find((x) => x.kind === 'ride');
     if (me && here < (w.r.mode === 'car' ? 120 : 50)) tell('check', 'Has llegado', legName(l));
     else if (w.r.mode === 'transit') {
@@ -653,6 +655,7 @@ function paintGo(fresh) {
   if (me) map.setView([me.lat, me.lon], fresh ? (mode === 'car' ? 15 : 17) : map.getZoom(), { animate: !fresh });
   else if (w.r && fresh) map.fitBounds(w.r.pts, { padding: [48, 48], animate: false });
 }
+setInterval(() => { if ($('.going') && !document.hidden) paintGo(); }, 20000); // aunque estés parado, corre el reloj
 function endGo(msg) { go = null; trip_ = null; keepGo(); lock?.release?.().catch(() => {}); lock = null; if (msg) toast(msg); }
 
 /* ---------- Ficha de un sitio ---------- */
